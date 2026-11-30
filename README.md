@@ -40,6 +40,46 @@ Buffer parsing is single-use per instance: `fromBuffer`, `fromDataBuffer`, and `
 
 Subclasses inherit `SerializableEntityBase` and may set `this.allowRepeatedFromBuffer = true` in their constructor if they handle repeated parsing safely. Implement parser overrides as prototype methods; assigning a replacement parser function on an instance replaces its guard.
 
+### App authorization v1
+
+Resolve the delegate on the verified request's signing system. Resolve the delegator
+identity (`appOrDelegatorID`) on that same system unless the signed envelope
+specifies `delegatorSystemID`. A distinct delegator system adds one compact I-address
+after the delegator identity and sets `FLAG_HAS_DELEGATOR_SYSTEM_ID` (2048). A shared
+system adds no field or flag, including when both identities use a nonroot chain.
+
+`deriveAppAuthorizationGrantID(user, delegate, appID, originalRequestHash, delegatorSystemID?)`
+always hashes the resolved delegator system's 20 decoded address bytes immediately
+before the app ID. Omitting the argument and explicitly passing the delegate's
+system produce the same 32-byte grant ID.
+
+In the approval credential, `s` is the delegate system and defaults to the
+configured network root (VRSC or VRSCTEST). The optional `sd` selects a different
+system for the delegator. Read the delegate revision (`de`) on
+`getDelegateSystemID(rootSystemID)` and the delegator revision (`dr`) and profile
+on `getDelegatorSystemID(rootSystemID)`. The optional `m` holds the storage manifest hash.
+
+`AppAuthorizationResponseDetails` encodes its `outcome` as `SUCCESS` (0),
+`REJECTED` (1), or `FAILED` (2). A successful response
+with approved shared storage also carries `storageIDs`, a nonempty list of
+`{ storageID, systemID? }` compact I-addresses. Success requires at least one
+entry when the request requires shared storage. Omit the list for other outcomes
+or when no storage was approved. On the wire, each entry starts with a flag byte,
+followed by its storage ID. Bit 0 indicates that a system ID follows.
+
+Storage IDs and storage offers inherit the original delegate signing system.
+Encode `systemID` only for entries on another system. The same storage address
+can appear on different systems. When creating request or response details,
+pass the delegate system as the second constructor argument to omit an explicitly
+supplied matching system. The caller validates storage selectors against the
+verified request. Storage credentials use the same default.
+
+For an authorization reply, set and verify the envelope's `requestHash` using
+`request.getRawDataSha256(true)` on the original signed request. Verify the
+user's response signature. Supply the original delegate signing system as
+`requestDelegateSystemID` when constructing or decoding a `GenericResponse` to
+resolve the delegator system. This context stays local.
+
 ### App encryption requests
 
 `AppEncryptionRequestDetails` requests a Sapling address and keys for an encrypted
@@ -486,6 +526,9 @@ Run the test suite using Jest:
 ```bash
 yarn test
 ```
+
+Run the large MMR daemon RPC fixture suite separately with `yarn test:mmr`.
+The other MMR tests run with `yarn test`.
 
 ## License
 

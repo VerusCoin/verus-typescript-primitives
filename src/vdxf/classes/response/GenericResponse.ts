@@ -5,6 +5,7 @@ import bufferutils from '../../../utils/bufferutils';
 import { BigNumber } from '../../../utils/types/BigNumber';
 import { EHashTypes } from '../../../pbaas/DataDescriptor';
 import varuint from '../../../utils/varuint';
+import { resolveDelegatorSystemID } from '../../../pbaas/AppAuthorizationGrant';
 
 export type GenericResponseJson = GenericEnvelopeJson & {
   requesthash?: string,
@@ -15,13 +16,16 @@ export type GenericResponseJson = GenericEnvelopeJson & {
 export type GenericResponseInterface = GenericEnvelopeInterface & {
   requestHash?: Buffer,
   requestHashType?: BigNumber,
-  handledBy?: GenericRequestHandlerIdentifier
+  handledBy?: GenericRequestHandlerIdentifier,
+  /** Local context from the verified original request. */
+  requestDelegateSystemID?: string
 }
 
 export class GenericResponse extends GenericEnvelope implements SerializableEntity {
   requestHash?: Buffer;
   requestHashType?: BigNumber;
   handledBy: GenericRequestHandlerIdentifier;
+  readonly requestDelegateSystemID?: string;
 
   static VERSION_CURRENT = new BN(1, 10);
   static VERSION_FIRSTVALID = new BN(1, 10);
@@ -45,8 +49,16 @@ export class GenericResponse extends GenericEnvelope implements SerializableEnti
       flags: GenericResponse.BASE_FLAGS
     }
   ) {
-    super(envelope)
+    const { delegatorSystemID, ...baseEnvelope } = envelope;
+    super(baseEnvelope);
 
+    if (envelope.requestDelegateSystemID !== undefined) {
+      this.requestDelegateSystemID = resolveDelegatorSystemID(envelope.requestDelegateSystemID);
+    }
+    if (envelope instanceof GenericResponse) {
+      this.decodedDelegatorSystemID = envelope.decodedDelegatorSystemID;
+    }
+    this.delegatorSystemID = delegatorSystemID;
     this.requestHash = envelope.requestHash;
     this.handledBy = envelope.handledBy;
 
@@ -61,6 +73,10 @@ export class GenericResponse extends GenericEnvelope implements SerializableEnti
 
   hasRequestHash() {
     return !!(this.flags.and(GenericResponse.FLAG_HAS_REQUEST_HASH).toNumber());
+  }
+
+  protected defaultDelegatorSystemID(): string | undefined {
+    return this.requestDelegateSystemID;
   }
 
   hasHandledBy() {

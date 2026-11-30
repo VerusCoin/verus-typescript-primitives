@@ -10,11 +10,14 @@ export type GenericResponseInterface = GenericEnvelopeInterface & {
     requestHash?: Buffer;
     requestHashType?: BigNumber;
     handledBy?: GenericRequestHandlerIdentifier;
+    /** Local context from the verified original request. */
+    requestDelegateSystemID?: string;
 };
 export declare class GenericResponse extends GenericEnvelope implements SerializableEntity {
     requestHash?: Buffer;
     requestHashType?: BigNumber;
     handledBy: GenericRequestHandlerIdentifier;
+    readonly requestDelegateSystemID?: string;
     static VERSION_CURRENT: import("bn.js");
     static VERSION_FIRSTVALID: import("bn.js");
     static VERSION_LASTVALID: import("bn.js");
@@ -30,6 +33,7 @@ export declare class GenericResponse extends GenericEnvelope implements Serializ
     static FLAG_HAS_HANDLED_BY: import("bn.js");
     constructor(envelope?: GenericResponseInterface);
     hasRequestHash(): boolean;
+    protected defaultDelegatorSystemID(): string | undefined;
     hasHandledBy(): boolean;
     setHasRequestHash(): void;
     setHasHandledBy(): void;
