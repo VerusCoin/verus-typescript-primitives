@@ -70,7 +70,7 @@ export declare class GenericEnvelope extends SerializableEntityBase implements S
     hasAppOrDelegatorID(): boolean;
     hasDelegatorSystemID(): boolean;
     protected defaultDelegatorSystemID(): string | undefined;
-    /** A response without a delegate reference inherits the original request's delegate system. */
+    /** A response inherits the delegate system from the original request. */
     getDelegatorSystemID(requestDelegateSystemID?: string): string;
     private validateDecodedDelegatorSystemID;
     private setAppScopeFlags;

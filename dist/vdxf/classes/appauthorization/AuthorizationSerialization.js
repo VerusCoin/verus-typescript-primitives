@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AuthorizationReader = exports.STORAGE_BINDING_BYTE_LENGTH = exports.ROLE_TAGGED_IDENTITY_ADDRESS_BYTE_LENGTH = exports.COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH = void 0;
+exports.AuthorizationReader = exports.ROLE_TAGGED_IDENTITY_ADDRESS_BYTE_LENGTH = exports.COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH = void 0;
 const serialization_1 = require("../../../utils/serialization");
 const vdxf_1 = require("../../../constants/vdxf");
 const CompactAddressObject_1 = require("../CompactAddressObject");
@@ -12,7 +12,6 @@ exports.COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH = varuint_1.default.encodingLength(
     varuint_1.default.encodingLength(COMPACT_IDENTITY_ADDRESS_TYPE) +
     vdxf_1.HASH160_BYTE_LENGTH;
 exports.ROLE_TAGGED_IDENTITY_ADDRESS_BYTE_LENGTH = 1 + exports.COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH;
-exports.STORAGE_BINDING_BYTE_LENGTH = 3 * exports.COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH;
 /** Bounded reader shared by the authorization codecs. */
 class AuthorizationReader extends serialization_1.BoundedBufferReader {
     address() {

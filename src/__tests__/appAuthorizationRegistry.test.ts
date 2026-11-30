@@ -67,23 +67,20 @@ test.each(["VRSC", "VRSCTEST"])("registered ordinals round trip on %s", (rootSys
   const flags = rootSystemName === "VRSCTEST"
     ? GenericRequest.FLAG_IS_TESTNET
     : GenericRequest.BASE_FLAGS;
-  const [storageIdentity, revocationIdentity, recoveryIdentity] = keys
-    .slice(0, 3)
+  const [storageID, systemID] = keys
+    .slice(0, 2)
     .map((key) => CompactIAddressObject.fromAddress(key.vdxfid, rootSystemName));
   const request = new AppAuthorizationRequestOrdinalVDXFObject({
     data: new AppAuthorizationRequestDetails({
       offeredIdentities: [
-        { role: AppAuthorizationOfferRole.STORAGE, identity: storageIdentity },
+        { role: AppAuthorizationOfferRole.STORAGE, identity: storageID },
       ],
     }),
   });
   const response = new AppAuthorizationResponseOrdinalVDXFObject({
     data: new AppAuthorizationResponseDetails({
       outcome: AppAuthorizationOutcome.SUCCESS,
-      requestSigningSystemID: identity,
-      delegateID: identity,
-      grantID: "aa".repeat(32),
-      storageBindings: [{ storageIdentity, revocationIdentity, recoveryIdentity }],
+      storageIDs: [{ storageID, systemID }],
     }),
   });
 

@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AppAuthorizationRequestDetails = exports.AppAuthorizationOfferRole = void 0;
 const bn_js_1 = require("bn.js");
+const vdxf_1 = require("../../../constants/vdxf");
+const address_1 = require("../../../utils/address");
 const validation_1 = require("../../../utils/validation");
 const identityRegistrationSerialization_1 = require("../../../pbaas/identityRegistrationSerialization");
 const string_1 = require("../../../utils/string");
@@ -17,9 +19,11 @@ var AppAuthorizationOfferRole;
     AppAuthorizationOfferRole[AppAuthorizationOfferRole["REVOCATION"] = 3] = "REVOCATION";
     AppAuthorizationOfferRole[AppAuthorizationOfferRole["RECOVERY"] = 4] = "RECOVERY";
 })(AppAuthorizationOfferRole || (exports.AppAuthorizationOfferRole = AppAuthorizationOfferRole = {}));
+// The upper bit of the role byte introduces a storage system after the identity.
+const OFFER_HAS_SYSTEM_ID = 0x80;
 /** Payload only: admission must also validate the signed GenericRequest contract. */
 class AppAuthorizationRequestDetails extends SerializableEntityBase_1.SerializableEntityBase {
-    constructor(data = {}) {
+    constructor(data = {}, delegateSystemID) {
         var _a, _b;
         super();
         (0, validation_1.rejectUnknownFields)(data, [
@@ -44,15 +48,31 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
                 this.flags = this.flags.or(AppAuthorizationRequestDetails.FLAG_CONTAINS_OFFERS);
             }
         }
-        this.validate();
+        if (delegateSystemID !== undefined &&
+            Array.isArray(this.offeredIdentities)) {
+            this.offeredIdentities = this.offeredIdentities.map((offer) => {
+                var _a;
+                if ((offer === null || offer === void 0 ? void 0 : offer.role) === AppAuthorizationOfferRole.STORAGE &&
+                    ((_a = offer.systemID) === null || _a === void 0 ? void 0 : _a.address) === delegateSystemID) {
+                    CompactAddressObject_1.CompactIAddressObject.validateCompactIdentityAddress(offer.systemID);
+                    return Object.assign(Object.assign({}, offer), { systemID: undefined });
+                }
+                return offer;
+            });
+        }
+        this.validate(delegateSystemID);
     }
     containsPermissions() {
         return !this.flags
             .and(AppAuthorizationRequestDetails.FLAG_CONTAINS_PERMISSIONS)
             .isZero();
     }
-    /** Every offered identity is resolved on the enclosing request-signing system. */
-    validate() {
+    /** Storage offers inherit the request signer’s system unless they specify another. */
+    validate(delegateSystemID) {
+        var _a, _b;
+        if (delegateSystemID !== undefined) {
+            (0, address_1.decodeDestination)(delegateSystemID, vdxf_1.I_ADDR_VERSION);
+        }
         if (!bn_js_1.BN.isBN(this.version) ||
             this.version.lt(AppAuthorizationRequestDetails.VERSION_FIRST) ||
             this.version.gt(AppAuthorizationRequestDetails.VERSION_LAST) ||
@@ -85,14 +105,27 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
             }
             const seen = new Set();
             for (const offer of this.offeredIdentities) {
-                (0, validation_1.rejectUnknownFields)(offer, ["role", "identity"]);
+                (0, validation_1.rejectUnknownFields)(offer, ["role", "identity", "systemID"]);
                 if (!Number.isInteger(offer.role) ||
                     offer.role < AppAuthorizationOfferRole.STORAGE ||
                     offer.role > AppAuthorizationOfferRole.RECOVERY) {
                     throw new Error("Invalid offer");
                 }
                 CompactAddressObject_1.CompactIAddressObject.validateCompactIdentityAddress(offer.identity);
-                const key = JSON.stringify([offer.role, offer.identity.address]);
+                if (offer.systemID !== undefined) {
+                    if (offer.role !== AppAuthorizationOfferRole.STORAGE) {
+                        throw new Error("Only storage offers may specify a system");
+                    }
+                    CompactAddressObject_1.CompactIAddressObject.validateCompactIdentityAddress(offer.systemID);
+                    if (offer.systemID.address === delegateSystemID) {
+                        throw new Error("Omit the default storage offer system");
+                    }
+                }
+                const key = JSON.stringify([
+                    offer.role,
+                    (_b = (_a = offer.systemID) === null || _a === void 0 ? void 0 : _a.address) !== null && _b !== void 0 ? _b : delegateSystemID,
+                    offer.identity.address,
+                ]);
                 if (seen.has(key)) {
                     throw new Error("Duplicate role/identity offer");
                 }
@@ -123,7 +156,12 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
         if (this.offeredIdentities) {
             parts.push(varuint_1.default.encode(this.offeredIdentities.length, undefined, 0).buffer);
             for (const offer of this.offeredIdentities) {
-                parts.push(Buffer.from([offer.role]), offer.identity.toBuffer());
+                const roleByte = offer.systemID
+                    ? offer.role | OFFER_HAS_SYSTEM_ID
+                    : offer.role;
+                parts.push(Buffer.from([roleByte]), offer.identity.toBuffer());
+                if (offer.systemID)
+                    parts.push(offer.systemID.toBuffer());
             }
         }
         return Buffer.concat(parts);
@@ -159,14 +197,18 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
         if (!this.flags
             .and(AppAuthorizationRequestDetails.FLAG_CONTAINS_OFFERS)
             .isZero()) {
-            // Each offer contains only a role byte and a canonical compact I-address.
             const count = reader.count(AuthorizationSerialization_1.ROLE_TAGGED_IDENTITY_ADDRESS_BYTE_LENGTH);
             this.offeredIdentities = [];
             for (let i = 0; i < count; i++) {
-                this.offeredIdentities.push({
-                    role: reader.readUInt8(),
+                const roleByte = reader.readUInt8();
+                const offer = {
+                    role: roleByte & ~OFFER_HAS_SYSTEM_ID,
                     identity: CompactAddressObject_1.CompactIAddressObject.fromAddress(reader.address(), rootSystemName),
-                });
+                };
+                if (roleByte & OFFER_HAS_SYSTEM_ID) {
+                    offer.systemID = CompactAddressObject_1.CompactIAddressObject.fromAddress(reader.address(), rootSystemName);
+                }
+                this.offeredIdentities.push(offer);
             }
         }
         // The ordinal wrapper must pass the complete, isolated payload to this parser.
@@ -181,13 +223,10 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
             version: this.version.toNumber(),
             flags: this.flags.toNumber(),
             gift: (_a = this.gift) === null || _a === void 0 ? void 0 : _a.toJson(),
-            offeredIdentities: (_b = this.offeredIdentities) === null || _b === void 0 ? void 0 : _b.map((o) => ({
-                role: o.role,
-                identity: o.identity.toJson(),
-            })),
+            offeredIdentities: (_b = this.offeredIdentities) === null || _b === void 0 ? void 0 : _b.map((o) => (Object.assign({ role: o.role, identity: o.identity.toJson() }, (o.systemID && { systemID: o.systemID.toJson() })))),
         };
     }
-    static fromJson(json) {
+    static fromJson(json, delegateSystemID) {
         var _a;
         (0, validation_1.rejectUnknownFields)(json, [
             "version",
@@ -202,15 +241,21 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
             !Number.isSafeInteger(json.flags)) {
             throw new Error("Expected integer JSON version and flags");
         }
-        return new AppAuthorizationRequestDetails(Object.assign(Object.assign({}, json), { version: new bn_js_1.BN(json.version), flags: new bn_js_1.BN(json.flags), gift: json.gift === undefined
+        const request = new AppAuthorizationRequestDetails(Object.assign(Object.assign({}, json), { version: new bn_js_1.BN(json.version), flags: new bn_js_1.BN(json.flags), gift: json.gift === undefined
                 ? undefined
                 : SpendableKeyDetails_1.SpendableKeyDetails.fromJson(json.gift), offeredIdentities: (_a = json.offeredIdentities) === null || _a === void 0 ? void 0 : _a.map((o) => {
-                (0, validation_1.rejectUnknownFields)(o, ["role", "identity"]);
+                (0, validation_1.rejectUnknownFields)(o, ["role", "identity", "systemID"]);
                 return {
                     role: o.role,
                     identity: CompactAddressObject_1.CompactIAddressObject.compactIdentityAddressFromJson(o.identity),
+                    systemID: o.systemID === undefined
+                        ? undefined
+                        : CompactAddressObject_1.CompactIAddressObject.compactIdentityAddressFromJson(o.systemID),
                 };
             }) }));
+        if (delegateSystemID !== undefined)
+            request.validate(delegateSystemID);
+        return request;
     }
 }
 exports.AppAuthorizationRequestDetails = AppAuthorizationRequestDetails;

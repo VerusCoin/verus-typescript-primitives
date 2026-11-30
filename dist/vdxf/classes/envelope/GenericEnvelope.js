@@ -67,7 +67,7 @@ class GenericEnvelope extends SerializableEntityBase_1.SerializableEntityBase {
         }
         return this.isTestnet() ? pbaas_1.TESTNET_VERUS_CHAINID : pbaas_1.DEFAULT_VERUS_CHAINID;
     }
-    /** A response without a delegate reference inherits the original request's delegate system. */
+    /** A response inherits the delegate system from the original request. */
     getDelegatorSystemID(requestDelegateSystemID) {
         const declaredSystemID = this.defaultDelegatorSystemID();
         if (requestDelegateSystemID !== undefined && declaredSystemID !== undefined &&
@@ -240,7 +240,7 @@ class GenericEnvelope extends SerializableEntityBase_1.SerializableEntityBase {
         if (this.decodedDelegatorSystemID !== undefined) {
             const delegateSystemID = this.defaultDelegatorSystemID();
             this.validateDecodedDelegatorSystemID(delegateSystemID);
-            // Only an opaque response needs to defer this wire check.
+            // A response decoded without its original request defers this wire check.
             if (delegateSystemID !== undefined)
                 this.decodedDelegatorSystemID = undefined;
         }

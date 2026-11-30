@@ -11,6 +11,7 @@ export declare enum AppAuthorizationOfferRole {
 export interface AppAuthorizationOffer {
     role: AppAuthorizationOfferRole;
     identity: CompactIAddressObject;
+    systemID?: CompactIAddressObject;
 }
 export interface AppAuthorizationRequestDetailsInterface {
     version?: BigNumber;
@@ -25,6 +26,7 @@ export interface AppAuthorizationRequestDetailsJson {
     offeredIdentities?: {
         role: AppAuthorizationOfferRole;
         identity: CompactAddressObjectJson;
+        systemID?: CompactAddressObjectJson;
     }[];
 }
 /** Payload only: admission must also validate the signed GenericRequest contract. */
@@ -43,14 +45,14 @@ export declare class AppAuthorizationRequestDetails extends SerializableEntityBa
     flags: BigNumber;
     gift?: SpendableKeyDetails;
     offeredIdentities?: AppAuthorizationOffer[];
-    constructor(data?: AppAuthorizationRequestDetailsInterface);
+    constructor(data?: AppAuthorizationRequestDetailsInterface, delegateSystemID?: string);
     containsPermissions(): boolean;
-    /** Every offered identity is resolved on the enclosing request-signing system. */
-    validate(): void;
+    /** Storage offers inherit the request signer’s system unless they specify another. */
+    validate(delegateSystemID?: string): void;
     isValid(): boolean;
     toBuffer(): Buffer;
     getByteLength(): number;
     fromBuffer(buffer: Buffer, offset?: number, rootSystemName?: string): number;
     toJson(): AppAuthorizationRequestDetailsJson;
-    static fromJson(json: AppAuthorizationRequestDetailsJson): AppAuthorizationRequestDetails;
+    static fromJson(json: AppAuthorizationRequestDetailsJson, delegateSystemID?: string): AppAuthorizationRequestDetails;
 }

@@ -6,5 +6,6 @@ module.exports = {
   moduleFileExtensions: ['ts', 'js', 'json', 'node'],
   testPathIgnorePatterns: [
     'fixtures.ts',
+    '/mmr\\.daemon-rpc\\.test\\.ts$',
   ],
 };

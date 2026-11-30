@@ -58,13 +58,25 @@ configured network root (VRSC or VRSCTEST). The optional `sd` selects a differen
 system for the delegator. Read the delegate revision (`de`) on
 `getDelegateSystemID(rootSystemID)` and the delegator revision (`dr`) and profile
 on `getDelegatorSystemID(rootSystemID)`. The optional `m` holds the storage manifest hash.
-Storage bindings continue to inherit the delegate's system. On an authorization
-reply, verify `requestSigningSystemID` against the original request's signer
-before using it as the default for the delegator system.
-When constructing a response with an explicit `delegatorSystemID` and the
-details do not identify the request's delegate system (for example, after
-encryption), pass the verified request's system as `requestDelegateSystemID`.
-Only a distinct delegator system is written to the wire.
+
+`AppAuthorizationResponseDetails` carries an `outcome`. A successful response
+with approved shared storage also carries `storageIDs`, a nonempty list of
+`{ storageID, systemID? }` compact I-addresses. Success requires at least one
+entry when the request requires shared storage. Omit the list for other outcomes
+or when no storage was approved.
+
+Storage IDs and storage offers inherit the original delegate signing system.
+Encode `systemID` only for entries on another system. The same storage address
+can appear on different systems. When creating request or response details,
+pass the delegate system as the second constructor argument to omit an explicitly
+supplied matching system. The caller validates storage selectors against the
+verified request. Storage credentials use the same default.
+
+For an authorization reply, set and verify the envelope's `requestHash` using
+`request.getRawDataSha256(true)` on the original signed request. Verify the
+user's response signature. Supply the original delegate signing system as
+`requestDelegateSystemID` when constructing or decoding a `GenericResponse` to
+resolve the delegator system. This context stays local.
 
 ### App encryption requests
 
@@ -512,6 +524,9 @@ Run the test suite using Jest:
 ```bash
 yarn test
 ```
+
+Run the large MMR daemon RPC fixture suite separately with `yarn test:mmr`.
+The other MMR tests run with `yarn test`.
 
 ## License
 

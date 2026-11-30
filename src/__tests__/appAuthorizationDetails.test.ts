@@ -19,20 +19,13 @@ const request = () =>
       { role: 2, identity: ref(2) },
     ],
   });
-const response = (grantID = "ab".repeat(32)) =>
+const response = () =>
   new Response({
     outcome: 0,
-    requestSigningSystemID: address(3),
-    delegateID: address(4),
-    grantID,
-    storageBindings: [
-      {
-        storageIdentity: ref(1),
-        revocationIdentity: ref(2),
-        recoveryIdentity: ref(2),
-      },
+    storageIDs: [
+      { storageID: ref(1) },
+      { storageID: ref(1), systemID: ref(2) },
     ],
-    grantTransaction: { txid: "00010203".repeat(8), vout: 0xffffffff },
   });
 
 test("request binary and JSON round trips include nested gift", () => {
@@ -46,24 +39,30 @@ test("request binary and JSON round trips include nested gift", () => {
   ).toEqual(original.toBuffer());
 });
 
-test("response round trips preserve transaction wire byte order and selected bindings", () => {
-  const uppercaseGrantID = "AB".repeat(32);
-  const original = response(uppercaseGrantID);
-  expect(original.grantID).toBe(uppercaseGrantID.toLowerCase());
+test("response encodes a system override only for the selected remote storage ID", () => {
+  const original = response();
   const bytes = original.toBuffer();
-  expect(bytes.subarray(-36, -4)).toEqual(
-    Buffer.from(original.grantTransaction.txid, "hex").reverse()
+  expect(bytes).toEqual(
+    Buffer.concat([
+      Buffer.from([1, 3, 0, 2]),
+      ref(1).toBuffer(),
+      ref(1).toBuffer(),
+      Buffer.from([1, 1]), // One override at storage index 1.
+      ref(2).toBuffer(),
+    ])
   );
 
   const parsed = new Response();
-  parsed.fromBuffer(bytes);
-  expect(parsed.grantID).toBe(original.grantID);
+  expect(parsed.fromBuffer(bytes)).toBe(original.getByteLength());
   expect(parsed.toJson()).toEqual(original.toJson());
   const json = JSON.parse(JSON.stringify(original.toJson()));
-  const fromJson = Response.fromJson({ ...json, grantID: uppercaseGrantID });
-  expect(fromJson.grantID).toBe(original.grantID);
-  expect(fromJson.toBuffer()).toEqual(bytes);
-  parsed.validate(true);
+  expect(json.storageIDs).toEqual([
+    { storageID: ref(1).toJson() },
+    { storageID: ref(1).toJson(), systemID: ref(2).toJson() },
+  ]);
+  expect(Response.fromJson(json).toBuffer()).toEqual(bytes);
+  expect(() => parsed.validate(true, address(3))).not.toThrow();
+  expect(() => parsed.validate(true, address(2))).toThrow();
 });
 
 test("all truncated prefixes and trailing bytes fail", () => {
@@ -130,6 +129,56 @@ test("role-tagged offers use only I-addresses and reject exact duplicates", () =
   ).toThrow();
 });
 
+test("storage offers encode only remote systems and distinguish identities by system", () => {
+  const local = { role: 1, identity: ref(1) };
+  const remote = { ...local, systemID: ref(3) };
+  const delegateSystemID = address(2);
+  const value = new Request(
+    {
+      offeredIdentities: [{ ...local, systemID: ref(2) }, remote],
+    },
+    delegateSystemID
+  );
+  const bytes = Buffer.concat([
+    Buffer.from([1, 4, 2, 1]),
+    ref(1).toBuffer(),
+    Buffer.from([0x81]),
+    ref(1).toBuffer(),
+    ref(3).toBuffer(),
+  ]);
+  expect(value.toBuffer()).toEqual(bytes);
+  expect(value.toJson().offeredIdentities[0]).not.toHaveProperty("systemID");
+
+  const parsed = new Request();
+  expect(parsed.fromBuffer(bytes)).toBe(bytes.length);
+  parsed.validate(delegateSystemID);
+  expect(parsed.toJson()).toEqual(value.toJson());
+  expect(Request.fromJson(value.toJson(), delegateSystemID).toBuffer()).toEqual(
+    bytes
+  );
+  expect(() => new Request({ offeredIdentities: [remote, remote] })).toThrow(
+    "Duplicate"
+  );
+  expect(
+    () =>
+      new Request(
+        {
+          offeredIdentities: [local, { ...local, systemID: ref(2) }],
+        },
+        delegateSystemID
+      )
+  ).toThrow("Duplicate");
+  expect(
+    () =>
+      new Request({
+        offeredIdentities: [{ ...remote, role: 2 }],
+      })
+  ).toThrow("storage");
+  expect(() =>
+    new Request().fromBuffer(bytes.subarray(0, bytes.length - 1))
+  ).toThrow();
+});
+
 test("rejects reserved flags, unknown fields, invalid roles and malformed gifts", () => {
   for (const flags of [8, 16, 256, -1, 1.5]) {
     expect(
@@ -155,81 +204,110 @@ test("rejects reserved flags, unknown fields, invalid roles and malformed gifts"
   expect(() => new Request().fromBuffer(Buffer.from([1, 4, 252]))).toThrow();
 });
 
-test("success requires a grant and failures cannot carry active grant fields", () => {
-  const base = { requestSigningSystemID: address(3), delegateID: address(4) };
-  expect(() => new Response({ ...base, outcome: 0 })).toThrow();
-
-  for (const outcome of [1, 2, 3, 4]) {
-    const value = new Response({ ...base, outcome });
-
+test("every outcome fits in three bytes and only success can carry storage IDs", () => {
+  for (const outcome of [0, 1, 2, 3, 4]) {
+    const value = new Response({ outcome });
+    expect(value.toBuffer()).toEqual(Buffer.from([1, 0, outcome]));
     const parsed = new Response();
     parsed.fromBuffer(value.toBuffer());
     expect(parsed.outcome).toBe(outcome);
-    expect(
-      () => new Response({ ...base, outcome, grantID: "00".repeat(32) })
-    ).toThrow();
-  }
-
-  expect(() => new Response({ ...base, outcome: 5 as any })).toThrow();
-  expect(() =>
-    new Response({ ...base, outcome: 0, grantID: "00".repeat(32) }).validate(
-      true
-    )
-  ).toThrow();
-});
-
-test("response bindings encode S, R and C directly without reference flags", () => {
-  const value = new Response({
-    outcome: 0,
-    requestSigningSystemID: address(3),
-    delegateID: address(4),
-    grantID: "ab".repeat(32),
-    storageBindings: [
-      {
-        storageIdentity: ref(1),
-        revocationIdentity: ref(2),
-        recoveryIdentity: ref(2),
-      },
-    ],
-  });
-
-  expect(value.toBuffer()).toEqual(
-    Buffer.concat([
-      Buffer.from([1, 3, 0]), // Version, presence flags, success outcome.
-      ref(3).toBuffer(),
-      ref(4).toBuffer(),
-      Buffer.from("ab".repeat(32), "hex"),
-      Buffer.from([1]), // One S/R/C binding.
-      ref(1).toBuffer(),
-      ref(2).toBuffer(),
-      ref(2).toBuffer(),
-    ])
-  );
-});
-
-test.each(["revocationIdentity", "recoveryIdentity"] as const)(
-  "response bindings require %s to be independent of every storage identity",
-  (role) => {
-    const json = response().toJson();
-    const [first] = json.storageBindings;
-    const second = { ...first, storageIdentity: ref(5).toJson() };
-
-    // Both bindings can share an independent identity for both authority roles.
-    expect(() =>
-      Response.fromJson({ ...json, storageBindings: [first, second] })
-    ).not.toThrow();
-
-    const selfConflict = { ...first, [role]: first.storageIdentity };
-    const crossConflict = { ...first, [role]: second.storageIdentity };
-    for (const storageBindings of [
-      [selfConflict],
-      [crossConflict, second],
-      [second, crossConflict],
-    ]) {
-      expect(() => Response.fromJson({ ...json, storageBindings })).toThrow();
+    expect(JSON.parse(JSON.stringify(parsed.toJson()))).toEqual({
+      version: 1,
+      flags: 0,
+      outcome,
+    });
+    if (outcome !== 0) {
+      expect(
+        () => new Response({ outcome, storageIDs: [{ storageID: ref(1) }] })
+      ).toThrow();
     }
   }
-);
+
+  expect(() => new Response({ outcome: 5 as any })).toThrow();
+  expect(() => new Response({ outcome: 0 }).validate(true)).toThrow();
+  expect(() => new Response({ outcome: 0, storageIDs: [] })).toThrow();
+});
+
+test("storage IDs on the delegate system encode only the addresses", () => {
+  const storageIDs = [{ storageID: ref(1) }, { storageID: ref(2) }];
+  const expected = Buffer.concat([
+    Buffer.from([1, 1, 0, 2]),
+    ref(1).toBuffer(),
+    ref(2).toBuffer(),
+  ]);
+  expect(new Response({ outcome: 0, storageIDs }).toBuffer()).toEqual(expected);
+  const value = new Response(
+    {
+      outcome: 0,
+      storageIDs: [{ storageID: ref(1), systemID: ref(3) }, storageIDs[1]],
+    },
+    address(3)
+  );
+  expect(value.toBuffer()).toEqual(expected);
+});
+
+test("storage IDs must be distinct on each effective system", () => {
+  const local = { storageID: ref(1) };
+  const remote = { storageID: ref(1), systemID: ref(2) };
+  for (const storageIDs of [
+    [local, local],
+    [remote, remote],
+    [local, remote],
+  ]) {
+    expect(
+      () => new Response({ outcome: 0, storageIDs }, address(2))
+    ).toThrow();
+  }
+  expect(
+    () => new Response({ outcome: 0, storageIDs: [local, remote] }, address(3))
+  ).not.toThrow();
+});
+
+test("JSON rejects a redundant system even when other entries need overrides", () => {
+  const systems = [ref(2), ref(3)];
+  const response = new Response({
+    outcome: 0,
+    storageIDs: systems.map((systemID) => ({ storageID: ref(1), systemID })),
+  });
+  const request = new Request({
+    offeredIdentities: systems.map((systemID) => ({ role: 1, identity: ref(1), systemID })),
+  });
+  expect(() => Response.fromJson(response.toJson(), address(2))).toThrow(/default storage system/);
+  expect(() => Request.fromJson(request.toJson(), address(2))).toThrow(/default storage offer system/);
+});
+
+test("response rejects malformed system overrides and unsupported presence flags", () => {
+  const header = Buffer.concat([
+    Buffer.from([1, 3, 0, 2]),
+    ref(1).toBuffer(),
+    ref(2).toBuffer(),
+  ]);
+  for (const suffix of [
+    Buffer.from([0]),
+    Buffer.concat([Buffer.from([1, 2]), ref(3).toBuffer()]),
+    Buffer.concat([
+      Buffer.from([2, 0]),
+      ref(3).toBuffer(),
+      Buffer.from([0]),
+      ref(4).toBuffer(),
+    ]),
+    Buffer.concat([
+      Buffer.from([2, 1]),
+      ref(3).toBuffer(),
+      Buffer.from([0]),
+      ref(4).toBuffer(),
+    ]),
+  ]) {
+    expect(() =>
+      new Response().fromBuffer(Buffer.concat([header, suffix]))
+    ).toThrow();
+  }
+  for (const flags of [2, 4, 128]) {
+    expect(() =>
+      new Response().fromBuffer(Buffer.from([1, flags, 0]))
+    ).toThrow();
+  }
+});
 
 test("compact identity-address JSON rejects unsupported versions, types and system selectors", () => {
   const json = request().toJson();
@@ -252,18 +330,20 @@ test("compact identity-address JSON rejects unsupported versions, types and syst
   }
 
   const responseJson = response().toJson();
-  const binding = responseJson.storageBindings[0];
-  expect(() =>
-    Response.fromJson({
-      ...responseJson,
-      storageBindings: [
-        {
-          ...binding,
-          storageIdentity: { ...binding.storageIdentity, systemID: address(3) },
-        },
-      ],
-    } as any)
-  ).toThrow();
+  const [local, remote] = responseJson.storageIDs;
+  for (const invalid of [
+    { ...remote, systemID: { ...remote.systemID, version: 2 } },
+    { ...remote, systemID: { ...remote.systemID, type: 1 } },
+    { ...remote, storageID: { ...remote.storageID, systemID: address(3) } },
+    { ...remote, unrecognized: true },
+  ]) {
+    expect(() =>
+      Response.fromJson({
+        ...responseJson,
+        storageIDs: [local, invalid],
+      } as any)
+    ).toThrow();
+  }
 });
 
 test("request and response codecs accept payloads above the former 256 KiB limit", () => {
@@ -291,13 +371,8 @@ test("request and response codecs accept payloads above the former 256 KiB limit
 
   const largeResponse = new Response({
     outcome: 0,
-    requestSigningSystemID: address(3),
-    delegateID: address(4),
-    grantID: "ab".repeat(32),
-    storageBindings: Array.from({ length: 4000 }, (_, i) => ({
-      storageIdentity: identity(i),
-      revocationIdentity: ref(2),
-      recoveryIdentity: ref(2),
+    storageIDs: Array.from({ length: 12000 }, (_, i) => ({
+      storageID: identity(i),
     })),
   });
   const responseBytes = largeResponse.toBuffer();
@@ -305,15 +380,11 @@ test("request and response codecs accept payloads above the former 256 KiB limit
 
   const parsedResponse = new Response();
   expect(parsedResponse.fromBuffer(responseBytes)).toBe(responseBytes.length);
-  expect(parsedResponse.storageBindings.length).toBe(4000);
+  expect(parsedResponse.storageIDs.length).toBe(12000);
 });
 
 test("version ranges reject invalid values and unsupported CompactSize versions", () => {
-  const base = {
-    outcome: 1,
-    requestSigningSystemID: address(3),
-    delegateID: address(4),
-  };
+  const base = { outcome: 1 };
 
   for (const version of [
     Request.VERSION_INVALID,

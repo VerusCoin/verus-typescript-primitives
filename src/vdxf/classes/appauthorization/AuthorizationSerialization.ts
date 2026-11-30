@@ -15,8 +15,6 @@ export const COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH =
   HASH160_BYTE_LENGTH;
 export const ROLE_TAGGED_IDENTITY_ADDRESS_BYTE_LENGTH =
   1 + COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH;
-export const STORAGE_BINDING_BYTE_LENGTH =
-  3 * COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH;
 
 /** Bounded reader shared by the authorization codecs. */
 export class AuthorizationReader extends BoundedBufferReader {

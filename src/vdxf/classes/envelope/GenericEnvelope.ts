@@ -137,7 +137,7 @@ export class GenericEnvelope extends SerializableEntityBase implements Serializa
     return this.isTestnet() ? TESTNET_VERUS_CHAINID : DEFAULT_VERUS_CHAINID;
   }
 
-  /** A response without a delegate reference inherits the original request's delegate system. */
+  /** A response inherits the delegate system from the original request. */
   getDelegatorSystemID(requestDelegateSystemID?: string): string {
     const declaredSystemID = this.defaultDelegatorSystemID();
     if (requestDelegateSystemID !== undefined && declaredSystemID !== undefined &&
@@ -339,7 +339,7 @@ export class GenericEnvelope extends SerializableEntityBase implements Serializa
     if (this.decodedDelegatorSystemID !== undefined) {
       const delegateSystemID = this.defaultDelegatorSystemID();
       this.validateDecodedDelegatorSystemID(delegateSystemID);
-      // Only an opaque response needs to defer this wire check.
+      // A response decoded without its original request defers this wire check.
       if (delegateSystemID !== undefined) this.decodedDelegatorSystemID = undefined;
     }
     return reader.offset;
