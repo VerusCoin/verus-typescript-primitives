@@ -28,6 +28,7 @@ const response = () =>
     storageIDs: [
       { storageID: ref(1) },
       { storageID: ref(1), systemID: ref(2) },
+      { storageID: ref(3) },
     ],
   });
 
@@ -42,16 +43,19 @@ test("request binary and JSON round trips include nested gift", () => {
   ).toEqual(original.toBuffer());
 });
 
-test("response encodes a system override only for the selected remote storage ID", () => {
+test("each storage ID flags its own optional system in a mixed response", () => {
   const original = response();
   const bytes = original.toBuffer();
   expect(bytes).toEqual(
     Buffer.concat([
-      Buffer.from([1, 3, 0, 2]),
+      Buffer.from([1, 1, 0, 3]),
+      Buffer.from([0]),
       ref(1).toBuffer(),
+      Buffer.from([1]),
       ref(1).toBuffer(),
-      Buffer.from([1, 1]), // One override at storage index 1.
       ref(2).toBuffer(),
+      Buffer.from([0]),
+      ref(3).toBuffer(),
     ])
   );
 
@@ -62,6 +66,7 @@ test("response encodes a system override only for the selected remote storage ID
   expect(json.storageIDs).toEqual([
     { storageID: ref(1).toJson() },
     { storageID: ref(1).toJson(), systemID: ref(2).toJson() },
+    { storageID: ref(3).toJson() },
   ]);
   expect(Response.fromJson(json).toBuffer()).toEqual(bytes);
   expect(() => parsed.validate(true, address(3))).not.toThrow();
@@ -238,11 +243,13 @@ test("every outcome fits in three bytes and only success can carry storage IDs",
   expect(() => new Response({ outcome: 0, storageIDs: [] })).toThrow();
 });
 
-test("storage IDs on the delegate system encode only the addresses", () => {
+test("storage IDs on the delegate system encode a zero flag and the address", () => {
   const storageIDs = [{ storageID: ref(1) }, { storageID: ref(2) }];
   const expected = Buffer.concat([
     Buffer.from([1, 1, 0, 2]),
+    Buffer.from([0]),
     ref(1).toBuffer(),
+    Buffer.from([0]),
     ref(2).toBuffer(),
   ]);
   expect(new Response({ outcome: 0, storageIDs }).toBuffer()).toEqual(expected);
@@ -286,36 +293,23 @@ test("JSON rejects a redundant system even when other entries need overrides", (
   expect(() => Request.fromJson(request.toJson(), address(2))).toThrow(/default storage offer system/);
 });
 
-test("response rejects malformed system overrides and unsupported presence flags", () => {
-  const header = Buffer.concat([
-    Buffer.from([1, 3, 0, 2]),
+test("response rejects unsupported storage entry flags and response flags", () => {
+  // Start with one valid local entry, so the invalid flag occurs mid-list.
+  const prefix = Buffer.concat([
+    Buffer.from([1, 1, 0, 2, 0]),
     ref(1).toBuffer(),
-    ref(2).toBuffer(),
   ]);
-  for (const suffix of [
-    Buffer.from([0]),
-    Buffer.concat([Buffer.from([1, 2]), ref(3).toBuffer()]),
-    Buffer.concat([
-      Buffer.from([2, 0]),
-      ref(3).toBuffer(),
-      Buffer.from([0]),
-      ref(4).toBuffer(),
-    ]),
-    Buffer.concat([
-      Buffer.from([2, 1]),
-      ref(3).toBuffer(),
-      Buffer.from([0]),
-      ref(4).toBuffer(),
-    ]),
-  ]) {
-    expect(() =>
-      new Response().fromBuffer(Buffer.concat([header, suffix]))
-    ).toThrow();
+  for (const flag of [2, 3, 128]) {
+    const parts = [prefix, Buffer.from([flag]), ref(2).toBuffer()];
+    if (flag & 1) parts.push(ref(3).toBuffer());
+    expect(() => new Response().fromBuffer(Buffer.concat(parts))).toThrow();
   }
-  for (const flags of [2, 4, 128]) {
-    expect(() =>
-      new Response().fromBuffer(Buffer.from([1, flags, 0]))
-    ).toThrow();
+
+  const bytes = response().toBuffer();
+  for (const flags of [2, 3, 128]) {
+    const invalid = Buffer.from(bytes);
+    invalid[1] = flags;
+    expect(() => new Response().fromBuffer(invalid)).toThrow();
   }
 });
 

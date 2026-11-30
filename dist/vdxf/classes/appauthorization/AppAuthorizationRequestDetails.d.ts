@@ -1,7 +1,7 @@
 import { BigNumber } from "../../../utils/types/BigNumber";
 import { SerializableEntityBase } from "../../../utils/types/SerializableEntityBase";
+import { CompactAddressObjectJson, CompactIAddressObject } from "../CompactAddressObject";
 import { SpendableKeyDetails, SpendableKeyDetailsJson } from "../backup/SpendableKeyDetails";
-import { CompactIAddressObject, CompactAddressObjectJson } from "../CompactAddressObject";
 export declare enum AppAuthorizationOfferRole {
     STORAGE = 1,
     AUTHORITY = 2,
@@ -11,12 +11,14 @@ export declare enum AppAuthorizationOfferRole {
 export interface AppAuthorizationOffer {
     role: AppAuthorizationOfferRole;
     identity: CompactIAddressObject;
+    /** Storage offers inherit the delegate signing system when this field is omitted. */
     systemID?: CompactIAddressObject;
 }
 export interface AppAuthorizationRequestDetailsInterface {
     version?: BigNumber;
     flags?: BigNumber;
     gift?: SpendableKeyDetails;
+    /** Each offer is an independent candidate for its declared role. */
     offeredIdentities?: AppAuthorizationOffer[];
 }
 export interface AppAuthorizationRequestDetailsJson {
@@ -29,7 +31,7 @@ export interface AppAuthorizationRequestDetailsJson {
         systemID?: CompactAddressObjectJson;
     }[];
 }
-/** Payload only: admission must also validate the signed GenericRequest contract. */
+/** App authorization request payload. The caller validates the enclosing signed request. */
 export declare class AppAuthorizationRequestDetails extends SerializableEntityBase {
     static VERSION_INVALID: import("bn.js");
     static VERSION_FIRST: import("bn.js");
@@ -47,7 +49,7 @@ export declare class AppAuthorizationRequestDetails extends SerializableEntityBa
     offeredIdentities?: AppAuthorizationOffer[];
     constructor(data?: AppAuthorizationRequestDetailsInterface, delegateSystemID?: string);
     containsPermissions(): boolean;
-    /** Storage offers inherit the request signer’s system unless they specify another. */
+    /** Supply the delegate signing system to check that storage overrides are canonical. */
     validate(delegateSystemID?: string): void;
     isValid(): boolean;
     toBuffer(): Buffer;

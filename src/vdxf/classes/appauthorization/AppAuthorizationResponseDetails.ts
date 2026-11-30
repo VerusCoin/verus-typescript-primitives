@@ -1,4 +1,5 @@
 import { BN } from "bn.js";
+
 import { I_ADDR_VERSION } from "../../../constants/vdxf";
 import { checkPayloadEnd } from "../../../pbaas/identityRegistrationSerialization";
 import { decodeDestination } from "../../../utils/address";
@@ -21,8 +22,12 @@ export enum AppAuthorizationOutcome {
   FAILED = 2,
 }
 
+// Bit 0 of each storage entry's flag byte indicates that a system ID follows its storage ID.
+const STORAGE_ID_HAS_SYSTEM_ID = 0x01;
+
 export interface AppAuthorizationStorageID {
   storageID: CompactIAddressObject;
+
   /** Omit when storage uses the original delegate signing system. */
   systemID?: CompactIAddressObject;
 }
@@ -53,11 +58,9 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
 
   static FLAGS_NONE = new BN(0);
   static FLAG_CONTAINS_STORAGE_IDS = new BN(1);
-  static FLAG_CONTAINS_STORAGE_SYSTEMS = new BN(2);
+
   static FLAGS_SUPPORTED =
-    AppAuthorizationResponseDetails.FLAG_CONTAINS_STORAGE_IDS.or(
-      AppAuthorizationResponseDetails.FLAG_CONTAINS_STORAGE_SYSTEMS
-    );
+    AppAuthorizationResponseDetails.FLAG_CONTAINS_STORAGE_IDS.clone();
 
   version = AppAuthorizationResponseDetails.VERSION_CURRENT.clone();
   flags = AppAuthorizationResponseDetails.FLAGS_NONE.clone();
@@ -70,7 +73,9 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
   ) {
     super();
     if (data === undefined) return;
+
     rejectUnknownFields(data, ["version", "flags", "outcome", "storageIDs"]);
+
     if (
       (data.version !== undefined && !BN.isBN(data.version)) ||
       (data.flags !== undefined && !BN.isBN(data.flags))
@@ -83,27 +88,25 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
     ).clone();
     this.outcome = data.outcome;
     this.storageIDs = data.storageIDs;
+
+    // A matching selector can be omitted when the caller supplies the delegate's system.
     if (delegateSystemID !== undefined && this.storageIDs !== undefined) {
       this.storageIDs = this.storageIDs.map((entry) => {
         if (entry.systemID?.address !== delegateSystemID) return entry;
+
         CompactIAddressObject.validateCompactIdentityAddress(entry.systemID);
         return { ...entry, systemID: undefined };
       });
     }
-    this.flags =
-      data.flags === undefined ? this.storageFlags() : data.flags.clone();
-    this.validate(false, delegateSystemID);
-  }
 
-  private storageFlags(): BigNumber {
-    if (this.storageIDs === undefined)
-      return AppAuthorizationResponseDetails.FLAGS_NONE.clone();
-    const flags =
-      AppAuthorizationResponseDetails.FLAG_CONTAINS_STORAGE_IDS.clone();
-    if (this.storageIDs.some((entry) => entry.systemID !== undefined)) {
-      flags.ior(AppAuthorizationResponseDetails.FLAG_CONTAINS_STORAGE_SYSTEMS);
+    if (data.flags !== undefined) {
+      this.flags = data.flags.clone();
+    } else if (this.storageIDs !== undefined) {
+      this.flags =
+        AppAuthorizationResponseDetails.FLAG_CONTAINS_STORAGE_IDS.clone();
     }
-    return flags;
+
+    this.validate(false, delegateSystemID);
   }
 
   /** Supply the original request context to check required storage and inherited systems. */
@@ -119,42 +122,61 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
     ) {
       throw new Error("Unsupported response version, flags or outcome");
     }
-    if (delegateSystemID !== undefined)
-      decodeDestination(delegateSystemID, I_ADDR_VERSION);
-    if (this.storageIDs !== undefined) {
-      if (!Array.isArray(this.storageIDs) || !this.storageIDs.length) {
-        throw new Error("Invalid storage ID count");
-      }
-      if (this.outcome !== AppAuthorizationOutcome.SUCCESS) {
-        throw new Error("Only a successful response can include storage IDs");
-      }
 
-      const seen = new Set<string>();
-      for (const entry of this.storageIDs) {
-        rejectUnknownFields(entry, ["storageID", "systemID"]);
-        CompactIAddressObject.validateCompactIdentityAddress(entry.storageID);
-        if (entry.systemID !== undefined) {
-          CompactIAddressObject.validateCompactIdentityAddress(entry.systemID);
-          if (entry.systemID.address === delegateSystemID) {
-            throw new Error("Omit the default storage system");
-          }
-        }
-        const key = JSON.stringify([
-          entry.systemID?.address ?? delegateSystemID,
-          entry.storageID.address,
-        ]);
-        if (seen.has(key)) throw new Error("Duplicate storage ID");
-        seen.add(key);
-      }
-    } else if (
-      requiresSharedStorage &&
-      this.outcome === AppAuthorizationOutcome.SUCCESS
-    ) {
-      throw new Error("Successful response requires storage IDs");
+    if (delegateSystemID !== undefined) {
+      decodeDestination(delegateSystemID, I_ADDR_VERSION);
     }
 
-    if (!this.flags.eq(this.storageFlags())) {
+    const expectedFlags =
+      this.storageIDs === undefined
+        ? AppAuthorizationResponseDetails.FLAGS_NONE
+        : AppAuthorizationResponseDetails.FLAG_CONTAINS_STORAGE_IDS;
+
+    if (!this.flags.eq(expectedFlags)) {
       throw new Error("Inconsistent response presence flags");
+    }
+
+    if (this.storageIDs === undefined) {
+      if (
+        requiresSharedStorage &&
+        this.outcome === AppAuthorizationOutcome.SUCCESS
+      ) {
+        throw new Error("Successful response requires storage IDs");
+      }
+      return;
+    }
+
+    if (!Array.isArray(this.storageIDs) || !this.storageIDs.length) {
+      throw new Error("Invalid storage ID count");
+    }
+
+    if (this.outcome !== AppAuthorizationOutcome.SUCCESS) {
+      throw new Error("Only a successful response can include storage IDs");
+    }
+
+    // The same address may identify approved storage on different systems.
+    const seen = new Set<string>();
+    for (const entry of this.storageIDs) {
+      rejectUnknownFields(entry, ["storageID", "systemID"]);
+      CompactIAddressObject.validateCompactIdentityAddress(entry.storageID);
+
+      if (entry.systemID !== undefined) {
+        CompactIAddressObject.validateCompactIdentityAddress(entry.systemID);
+
+        if (entry.systemID.address === delegateSystemID) {
+          throw new Error("Omit the default storage system");
+        }
+      }
+
+      const key = JSON.stringify([
+        entry.systemID?.address ?? delegateSystemID,
+        entry.storageID.address,
+      ]);
+      if (seen.has(key)) {
+        throw new Error("Duplicate storage ID");
+      }
+
+      seen.add(key);
     }
   }
 
@@ -169,6 +191,8 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
 
   toBuffer(): Buffer {
     this.validate();
+
+    // Version and response flags use CompactSize. The outcome occupies one byte.
     const parts = [
       varuint.encode(this.version.toNumber(), undefined, 0).buffer,
       varuint.encode(this.flags.toNumber(), undefined, 0).buffer,
@@ -177,20 +201,14 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
 
     if (this.storageIDs) {
       parts.push(varuint.encode(this.storageIDs.length, undefined, 0).buffer);
-      let systemCount = 0;
-      for (const entry of this.storageIDs) {
-        parts.push(entry.storageID.toBuffer());
-        if (entry.systemID) systemCount++;
-      }
-      if (systemCount) {
-        parts.push(varuint.encode(systemCount, undefined, 0).buffer);
-        for (const [index, entry] of this.storageIDs.entries()) {
-          if (entry.systemID) {
-            parts.push(
-              varuint.encode(index, undefined, 0).buffer,
-              entry.systemID.toBuffer()
-            );
-          }
+
+      for (const { storageID, systemID } of this.storageIDs) {
+        const entryFlags =
+          systemID === undefined ? 0 : STORAGE_ID_HAS_SYSTEM_ID;
+        parts.push(Buffer.from([entryFlags]), storageID.toBuffer());
+
+        if (systemID !== undefined) {
+          parts.push(systemID.toBuffer());
         }
       }
     }
@@ -204,6 +222,7 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
 
   fromBuffer(buffer: Buffer, offset = 0, rootSystemName?: string): number {
     const reader = new AuthorizationReader(buffer, offset);
+
     this.version = new BN(reader.readCompactSize());
     if (
       this.version.lt(AppAuthorizationResponseDetails.VERSION_FIRST) ||
@@ -211,6 +230,7 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
     ) {
       throw new Error("Unsupported response version");
     }
+
     this.flags = new BN(reader.readCompactSize());
     if (
       !this.flags
@@ -222,51 +242,49 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
 
     this.outcome = reader.readUInt8();
     this.storageIDs = undefined;
+
     if (
       !this.flags
         .and(AppAuthorizationResponseDetails.FLAG_CONTAINS_STORAGE_IDS)
         .isZero()
     ) {
-      const count = reader.count(COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH);
+      // Every entry requires a flag byte and a storage address, even when it inherits its system.
+      const count = reader.count(1 + COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH);
       this.storageIDs = [];
+
       for (let i = 0; i < count; i++) {
-        this.storageIDs.push({
+        const entryFlags = reader.readUInt8();
+        if (entryFlags & ~STORAGE_ID_HAS_SYSTEM_ID) {
+          throw new Error("Unknown storage ID flags");
+        }
+
+        const entry: AppAuthorizationStorageID = {
           storageID: CompactIAddressObject.fromAddress(
             reader.address(),
             rootSystemName
           ),
-        });
-      }
-    }
-    if (
-      !this.flags
-        .and(AppAuthorizationResponseDetails.FLAG_CONTAINS_STORAGE_SYSTEMS)
-        .isZero()
-    ) {
-      const count = reader.count(1 + COMPACT_IDENTITY_ADDRESS_BYTE_LENGTH);
-      if (!this.storageIDs || !count || count > this.storageIDs.length) {
-        throw new Error("Invalid storage system count");
-      }
-      let previousIndex = -1;
-      for (let i = 0; i < count; i++) {
-        const index = reader.readCompactSize();
-        if (index <= previousIndex || index >= this.storageIDs.length) {
-          throw new Error("Invalid storage system index");
+        };
+
+        if (entryFlags & STORAGE_ID_HAS_SYSTEM_ID) {
+          entry.systemID = CompactIAddressObject.fromAddress(
+            reader.address(),
+            rootSystemName
+          );
         }
-        this.storageIDs[index].systemID = CompactIAddressObject.fromAddress(
-          reader.address(),
-          rootSystemName
-        );
-        previousIndex = index;
+
+        this.storageIDs.push(entry);
       }
     }
+
     checkPayloadEnd(reader.offset, offset, buffer.length - offset);
     this.validate();
+
     return reader.offset;
   }
 
   toJson(): AppAuthorizationResponseDetailsJson {
     this.validate();
+
     return {
       version: this.version.toNumber(),
       flags: this.flags.toNumber(),
@@ -285,16 +303,19 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
     delegateSystemID?: string
   ): AppAuthorizationResponseDetails {
     rejectUnknownFields(json, ["version", "flags", "outcome", "storageIDs"]);
+
     if (
       !Number.isSafeInteger(json.version) ||
       !Number.isSafeInteger(json.flags)
     ) {
       throw new Error("Expected integer JSON version and flags");
     }
+
     let storageIDs: AppAuthorizationStorageID[] | undefined;
     if (json.storageIDs !== undefined) {
       storageIDs = json.storageIDs.map((entry) => {
         rejectUnknownFields(entry, ["storageID", "systemID"]);
+
         return {
           storageID: CompactIAddressObject.compactIdentityAddressFromJson(
             entry.storageID
@@ -308,13 +329,18 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
         };
       });
     }
+
     const response = new AppAuthorizationResponseDetails({
       version: new BN(json.version),
       flags: new BN(json.flags),
       outcome: json.outcome,
       storageIDs,
     });
-    if (delegateSystemID !== undefined) response.validate(false, delegateSystemID);
+
+    if (delegateSystemID !== undefined) {
+      response.validate(false, delegateSystemID);
+    }
+
     return response;
   }
 }

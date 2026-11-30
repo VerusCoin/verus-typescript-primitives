@@ -3,15 +3,15 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.AppAuthorizationRequestDetails = exports.AppAuthorizationOfferRole = void 0;
 const bn_js_1 = require("bn.js");
 const vdxf_1 = require("../../../constants/vdxf");
-const address_1 = require("../../../utils/address");
-const validation_1 = require("../../../utils/validation");
 const identityRegistrationSerialization_1 = require("../../../pbaas/identityRegistrationSerialization");
+const address_1 = require("../../../utils/address");
 const string_1 = require("../../../utils/string");
-const varuint_1 = require("../../../utils/varuint");
 const SerializableEntityBase_1 = require("../../../utils/types/SerializableEntityBase");
+const validation_1 = require("../../../utils/validation");
+const varuint_1 = require("../../../utils/varuint");
+const CompactAddressObject_1 = require("../CompactAddressObject");
 const SpendableKeyDetails_1 = require("../backup/SpendableKeyDetails");
 const AuthorizationSerialization_1 = require("./AuthorizationSerialization");
-const CompactAddressObject_1 = require("../CompactAddressObject");
 var AppAuthorizationOfferRole;
 (function (AppAuthorizationOfferRole) {
     AppAuthorizationOfferRole[AppAuthorizationOfferRole["STORAGE"] = 1] = "STORAGE";
@@ -19,9 +19,9 @@ var AppAuthorizationOfferRole;
     AppAuthorizationOfferRole[AppAuthorizationOfferRole["REVOCATION"] = 3] = "REVOCATION";
     AppAuthorizationOfferRole[AppAuthorizationOfferRole["RECOVERY"] = 4] = "RECOVERY";
 })(AppAuthorizationOfferRole || (exports.AppAuthorizationOfferRole = AppAuthorizationOfferRole = {}));
-// The upper bit of the role byte introduces a storage system after the identity.
+// The low seven bits encode the role. Bit 7 signals a system ID after the identity.
 const OFFER_HAS_SYSTEM_ID = 0x80;
-/** Payload only: admission must also validate the signed GenericRequest contract. */
+/** App authorization request payload. The caller validates the enclosing signed request. */
 class AppAuthorizationRequestDetails extends SerializableEntityBase_1.SerializableEntityBase {
     constructor(data = {}, delegateSystemID) {
         var _a, _b;
@@ -37,9 +37,9 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
             throw new Error("Expected BN version and flags");
         }
         this.version = ((_a = data.version) !== null && _a !== void 0 ? _a : AppAuthorizationRequestDetails.VERSION_CURRENT).clone();
+        this.flags = ((_b = data.flags) !== null && _b !== void 0 ? _b : AppAuthorizationRequestDetails.FLAGS_NONE).clone();
         this.gift = data.gift;
         this.offeredIdentities = data.offeredIdentities;
-        this.flags = ((_b = data.flags) !== null && _b !== void 0 ? _b : AppAuthorizationRequestDetails.FLAGS_NONE).clone();
         if (data.flags === undefined) {
             if (data.gift !== undefined) {
                 this.flags = this.flags.or(AppAuthorizationRequestDetails.FLAG_CONTAINS_GIFT);
@@ -48,6 +48,7 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
                 this.flags = this.flags.or(AppAuthorizationRequestDetails.FLAG_CONTAINS_OFFERS);
             }
         }
+        // Omit a matching storage system when the caller supplies the signing context.
         if (delegateSystemID !== undefined &&
             Array.isArray(this.offeredIdentities)) {
             this.offeredIdentities = this.offeredIdentities.map((offer) => {
@@ -67,7 +68,7 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
             .and(AppAuthorizationRequestDetails.FLAG_CONTAINS_PERMISSIONS)
             .isZero();
     }
-    /** Storage offers inherit the request signer’s system unless they specify another. */
+    /** Supply the delegate signing system to check that storage overrides are canonical. */
     validate(delegateSystemID) {
         var _a, _b;
         if (delegateSystemID !== undefined) {
@@ -83,21 +84,20 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
                 .eq(this.flags)) {
             throw new Error("Unsupported authorization version or flags");
         }
-        if (!this.flags
+        const hasGift = !this.flags
             .and(AppAuthorizationRequestDetails.FLAG_CONTAINS_GIFT)
-            .isZero() !==
-            (this.gift !== undefined) ||
-            !this.flags
-                .and(AppAuthorizationRequestDetails.FLAG_CONTAINS_OFFERS)
-                .isZero() !==
-                (this.offeredIdentities !== undefined)) {
+            .isZero();
+        const hasOffers = !this.flags
+            .and(AppAuthorizationRequestDetails.FLAG_CONTAINS_OFFERS)
+            .isZero();
+        if (hasGift !== (this.gift !== undefined) ||
+            hasOffers !== (this.offeredIdentities !== undefined)) {
             throw new Error("Inconsistent authorization flags");
         }
         if (this.gift !== undefined &&
             (!(this.gift instanceof SpendableKeyDetails_1.SpendableKeyDetails) || !this.gift.isValid())) {
             throw new Error("Invalid authorization gift");
         }
-        // Offers are a role inventory; adjacency does not assign storage authorities.
         if (this.offeredIdentities !== undefined) {
             if (!Array.isArray(this.offeredIdentities) ||
                 !this.offeredIdentities.length) {
@@ -121,6 +121,7 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
                         throw new Error("Omit the default storage offer system");
                     }
                 }
+                // An identity can be offered for multiple roles or on different systems.
                 const key = JSON.stringify([
                     offer.role,
                     (_b = (_a = offer.systemID) === null || _a === void 0 ? void 0 : _a.address) !== null && _b !== void 0 ? _b : delegateSystemID,
@@ -144,7 +145,7 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
     }
     toBuffer() {
         this.validate();
-        // Versions, flags and lengths use CompactSize.
+        // The CompactSize header precedes the optional length-prefixed gift and counted offers.
         const parts = [
             varuint_1.default.encode(this.version.toNumber(), undefined, 0).buffer,
             varuint_1.default.encode(this.flags.toNumber(), undefined, 0).buffer,
@@ -160,8 +161,9 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
                     ? offer.role | OFFER_HAS_SYSTEM_ID
                     : offer.role;
                 parts.push(Buffer.from([roleByte]), offer.identity.toBuffer());
-                if (offer.systemID)
+                if (offer.systemID) {
                     parts.push(offer.systemID.toBuffer());
+                }
             }
         }
         return Buffer.concat(parts);
@@ -187,7 +189,7 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
         if (!this.flags
             .and(AppAuthorizationRequestDetails.FLAG_CONTAINS_GIFT)
             .isZero()) {
-            // The declared length isolates the gift; admission size policy belongs to clients.
+            // Decode the gift within its declared length so the offer list starts at the next byte.
             const bytes = reader.readVarSlice();
             this.gift = new SpendableKeyDetails_1.SpendableKeyDetails();
             if (this.gift.fromBuffer(bytes) !== bytes.length) {
@@ -253,8 +255,9 @@ class AppAuthorizationRequestDetails extends SerializableEntityBase_1.Serializab
                         : CompactAddressObject_1.CompactIAddressObject.compactIdentityAddressFromJson(o.systemID),
                 };
             }) }));
-        if (delegateSystemID !== undefined)
+        if (delegateSystemID !== undefined) {
             request.validate(delegateSystemID);
+        }
         return request;
     }
 }

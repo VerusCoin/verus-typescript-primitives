@@ -64,7 +64,8 @@ on `getDelegatorSystemID(rootSystemID)`. The optional `m` holds the storage mani
 with approved shared storage also carries `storageIDs`, a nonempty list of
 `{ storageID, systemID? }` compact I-addresses. Success requires at least one
 entry when the request requires shared storage. Omit the list for other outcomes
-or when no storage was approved.
+or when no storage was approved. On the wire, each entry starts with a flag byte,
+followed by its storage ID. Bit 0 indicates that a system ID follows.
 
 Storage IDs and storage offers inherit the original delegate signing system.
 Encode `systemID` only for entries on another system. The same storage address

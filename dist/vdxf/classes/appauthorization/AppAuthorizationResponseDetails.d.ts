@@ -34,14 +34,12 @@ export declare class AppAuthorizationResponseDetails extends SerializableEntityB
     static VERSION_CURRENT: import("bn.js");
     static FLAGS_NONE: import("bn.js");
     static FLAG_CONTAINS_STORAGE_IDS: import("bn.js");
-    static FLAG_CONTAINS_STORAGE_SYSTEMS: import("bn.js");
     static FLAGS_SUPPORTED: import("bn.js");
     version: import("bn.js");
     flags: import("bn.js");
     outcome: AppAuthorizationOutcome;
     storageIDs?: AppAuthorizationStorageID[];
     constructor(data?: AppAuthorizationResponseDetailsInterface, delegateSystemID?: string);
-    private storageFlags;
     /** Supply the original request context to check required storage and inherited systems. */
     validate(requiresSharedStorage?: boolean, delegateSystemID?: string): void;
     isValid(): boolean;
