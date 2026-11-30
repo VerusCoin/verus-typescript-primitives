@@ -14,9 +14,7 @@ var AppAuthorizationOutcome;
 (function (AppAuthorizationOutcome) {
     AppAuthorizationOutcome[AppAuthorizationOutcome["SUCCESS"] = 0] = "SUCCESS";
     AppAuthorizationOutcome[AppAuthorizationOutcome["REJECTED"] = 1] = "REJECTED";
-    AppAuthorizationOutcome[AppAuthorizationOutcome["CANCELLED"] = 2] = "CANCELLED";
-    AppAuthorizationOutcome[AppAuthorizationOutcome["FAILED"] = 3] = "FAILED";
-    AppAuthorizationOutcome[AppAuthorizationOutcome["EXPIRED"] = 4] = "EXPIRED";
+    AppAuthorizationOutcome[AppAuthorizationOutcome["FAILED"] = 2] = "FAILED";
 })(AppAuthorizationOutcome || (exports.AppAuthorizationOutcome = AppAuthorizationOutcome = {}));
 /** The user's reported outcome and any storage identities approved for this request. */
 class AppAuthorizationResponseDetails extends SerializableEntityBase_1.SerializableEntityBase {
@@ -66,7 +64,7 @@ class AppAuthorizationResponseDetails extends SerializableEntityBase_1.Serializa
             !bn_js_1.BN.isBN(this.flags) ||
             !Number.isInteger(this.outcome) ||
             this.outcome < AppAuthorizationOutcome.SUCCESS ||
-            this.outcome > AppAuthorizationOutcome.EXPIRED) {
+            this.outcome > AppAuthorizationOutcome.FAILED) {
             throw new Error("Unsupported response version, flags or outcome");
         }
         if (delegateSystemID !== undefined)

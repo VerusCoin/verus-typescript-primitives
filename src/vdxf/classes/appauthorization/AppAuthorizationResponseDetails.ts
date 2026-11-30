@@ -18,9 +18,7 @@ import {
 export enum AppAuthorizationOutcome {
   SUCCESS = 0,
   REJECTED = 1,
-  CANCELLED = 2,
-  FAILED = 3,
-  EXPIRED = 4,
+  FAILED = 2,
 }
 
 export interface AppAuthorizationStorageID {
@@ -117,7 +115,7 @@ export class AppAuthorizationResponseDetails extends SerializableEntityBase {
       !BN.isBN(this.flags) ||
       !Number.isInteger(this.outcome) ||
       this.outcome < AppAuthorizationOutcome.SUCCESS ||
-      this.outcome > AppAuthorizationOutcome.EXPIRED
+      this.outcome > AppAuthorizationOutcome.FAILED
     ) {
       throw new Error("Unsupported response version, flags or outcome");
     }

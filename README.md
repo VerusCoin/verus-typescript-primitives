@@ -59,7 +59,8 @@ system for the delegator. Read the delegate revision (`de`) on
 `getDelegateSystemID(rootSystemID)` and the delegator revision (`dr`) and profile
 on `getDelegatorSystemID(rootSystemID)`. The optional `m` holds the storage manifest hash.
 
-`AppAuthorizationResponseDetails` carries an `outcome`. A successful response
+`AppAuthorizationResponseDetails` encodes its `outcome` as `SUCCESS` (0),
+`REJECTED` (1), or `FAILED` (2). A successful response
 with approved shared storage also carries `storageIDs`, a nonempty list of
 `{ storageID, systemID? }` compact I-addresses. Success requires at least one
 entry when the request requires shared storage. Omit the list for other outcomes

@@ -1,6 +1,9 @@
 import { BN } from "bn.js";
 import { AppAuthorizationRequestDetails as Request } from "../vdxf/classes/appauthorization/AppAuthorizationRequestDetails";
-import { AppAuthorizationResponseDetails as Response } from "../vdxf/classes/appauthorization/AppAuthorizationResponseDetails";
+import {
+  AppAuthorizationOutcome,
+  AppAuthorizationResponseDetails as Response,
+} from "../vdxf/classes/appauthorization/AppAuthorizationResponseDetails";
 import { CompactIAddressObject } from "../vdxf/classes/CompactAddressObject";
 import { SpendableKeyDetails } from "../vdxf/classes/backup/SpendableKeyDetails";
 import { toBase58Check } from "../utils/address";
@@ -205,25 +208,32 @@ test("rejects reserved flags, unknown fields, invalid roles and malformed gifts"
 });
 
 test("every outcome fits in three bytes and only success can carry storage IDs", () => {
-  for (const outcome of [0, 1, 2, 3, 4]) {
+  for (const [code, outcome] of [
+    [0, AppAuthorizationOutcome.SUCCESS],
+    [1, AppAuthorizationOutcome.REJECTED],
+    [2, AppAuthorizationOutcome.FAILED],
+  ] as const) {
     const value = new Response({ outcome });
-    expect(value.toBuffer()).toEqual(Buffer.from([1, 0, outcome]));
+    expect(value.toBuffer()).toEqual(Buffer.from([1, 0, code]));
     const parsed = new Response();
     parsed.fromBuffer(value.toBuffer());
     expect(parsed.outcome).toBe(outcome);
     expect(JSON.parse(JSON.stringify(parsed.toJson()))).toEqual({
       version: 1,
       flags: 0,
-      outcome,
+      outcome: code,
     });
-    if (outcome !== 0) {
+    if (outcome !== AppAuthorizationOutcome.SUCCESS) {
       expect(
         () => new Response({ outcome, storageIDs: [{ storageID: ref(1) }] })
       ).toThrow();
     }
   }
 
-  expect(() => new Response({ outcome: 5 as any })).toThrow();
+  for (const outcome of [3, 4, 255]) {
+    expect(() => new Response().fromBuffer(Buffer.from([1, 0, outcome]))).toThrow();
+    expect(() => Response.fromJson({ version: 1, flags: 0, outcome })).toThrow();
+  }
   expect(() => new Response({ outcome: 0 }).validate(true)).toThrow();
   expect(() => new Response({ outcome: 0, storageIDs: [] })).toThrow();
 });

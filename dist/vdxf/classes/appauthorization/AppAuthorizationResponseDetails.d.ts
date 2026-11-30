@@ -4,9 +4,7 @@ import { CompactAddressObjectJson, CompactIAddressObject } from "../CompactAddre
 export declare enum AppAuthorizationOutcome {
     SUCCESS = 0,
     REJECTED = 1,
-    CANCELLED = 2,
-    FAILED = 3,
-    EXPIRED = 4
+    FAILED = 2
 }
 export interface AppAuthorizationStorageID {
     storageID: CompactIAddressObject;
