@@ -78,7 +78,14 @@ class GenericEnvelope extends SerializableEntityBase_1.SerializableEntityBase {
         if (this.delegatorSystemID === undefined && delegateSystemID === undefined) {
             throw new Error("The original request delegate system is required to resolve the delegator system");
         }
+        this.validateDecodedDelegatorSystemID(delegateSystemID);
         return (0, AppAuthorizationGrant_1.resolveDelegatorSystemID)(this.delegatorSystemID, delegateSystemID);
+    }
+    validateDecodedDelegatorSystemID(delegateSystemID) {
+        if (delegateSystemID !== undefined && delegateSystemID === this.decodedDelegatorSystemID &&
+            delegateSystemID === this.delegatorSystemID) {
+            throw new Error("Redundant delegator system selector");
+        }
     }
     setAppScopeFlags() {
         if (!this.appOrDelegatorID) {
@@ -87,9 +94,16 @@ class GenericEnvelope extends SerializableEntityBase_1.SerializableEntityBase {
             }
             return;
         }
-        this.setHasAppOrDelegatorID();
+        if (!this.hasAppOrDelegatorID())
+            this.setHasAppOrDelegatorID();
+        const delegateSystemID = this.delegatorSystemID === undefined ? undefined : this.defaultDelegatorSystemID();
+        this.validateDecodedDelegatorSystemID(delegateSystemID);
+        if (this.delegatorSystemID !== undefined && delegateSystemID === undefined &&
+            this.delegatorSystemID !== this.decodedDelegatorSystemID) {
+            throw new Error("The original request delegate system is required to encode the delegator system");
+        }
         const needsSystem = this.delegatorSystemID !== undefined &&
-            (0, AppAuthorizationGrant_1.resolveDelegatorSystemID)(this.delegatorSystemID) !== this.defaultDelegatorSystemID();
+            (0, AppAuthorizationGrant_1.resolveDelegatorSystemID)(this.delegatorSystemID) !== delegateSystemID;
         if (needsSystem !== this.hasDelegatorSystemID()) {
             this.flags = this.flags.xor(GenericEnvelope.FLAG_HAS_DELEGATOR_SYSTEM_ID);
         }
@@ -223,6 +237,13 @@ class GenericEnvelope extends SerializableEntityBase_1.SerializableEntityBase {
             reader.offset = ord.offset;
             this.details = [ord.obj];
         }
+        if (this.decodedDelegatorSystemID !== undefined) {
+            const delegateSystemID = this.defaultDelegatorSystemID();
+            this.validateDecodedDelegatorSystemID(delegateSystemID);
+            // Only an opaque response needs to defer this wire check.
+            if (delegateSystemID !== undefined)
+                this.decodedDelegatorSystemID = undefined;
+        }
         return reader.offset;
     }
     getDataBufferLengthAfterSig() {
@@ -336,10 +357,8 @@ class GenericEnvelope extends SerializableEntityBase_1.SerializableEntityBase {
             CompactAddressObject_1.CompactIAddressObject.validateCompactIdentityAddress(selector);
             this.delegatorSystemID = selector.address;
         }
+        this.decodedDelegatorSystemID = this.delegatorSystemID;
         reader.offset = this.setDetailsFromBuffer(reader.buffer, reader.offset);
-        if (this.hasDelegatorSystemID() && this.delegatorSystemID === this.defaultDelegatorSystemID()) {
-            throw new Error("Redundant delegator system selector");
-        }
         return reader.offset;
     }
     toString() {

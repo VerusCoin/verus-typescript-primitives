@@ -1,12 +1,13 @@
 import { BN } from 'bn.js';
 import { DEFAULT_VERUS_CHAINID, TESTNET_VERUS_CHAINID } from '../../constants/pbaas';
+import { DataDescriptor } from '../../pbaas/DataDescriptor';
 import { CompactIAddressObject } from '../../vdxf/classes/CompactAddressObject';
 import { VerifiableSignatureData } from '../../vdxf/classes/VerifiableSignatureData';
 import { AppEncryptionRequestDetails } from '../../vdxf/classes/appencryption/AppEncryptionRequestDetails';
 import { GenericEnvelope } from '../../vdxf/classes/envelope/GenericEnvelope';
-import { AppEncryptionRequestOrdinalVDXFObject } from '../../vdxf/classes/ordinals';
+import { AppEncryptionRequestOrdinalVDXFObject, DataDescriptorOrdinalVDXFObject } from '../../vdxf/classes/ordinals';
 import { GenericRequest } from '../../vdxf/classes/request/GenericRequest';
-import { GenericResponse } from '../../vdxf/classes/response/GenericResponse';
+import { GenericResponse, GenericResponseInterface } from '../../vdxf/classes/response/GenericResponse';
 import { AppAuthorizationResponseDetails } from '../../vdxf/classes/appauthorization/AppAuthorizationResponseDetails';
 import { AppAuthorizationResponseOrdinalVDXFObject } from '../../vdxf/classes/ordinals/AppAuthorizationResponseOrdinalVDXFObject';
 
@@ -89,6 +90,13 @@ describe('App encryption scope serialization', () => {
       expect(different.toBuffer()).toEqual(shared.toBuffer());
       const unsigned = new GenericRequest({ ...options, signature: undefined });
       expect(unsigned.getDelegatorSystemID()).toBe(root);
+      unsigned.delegatorSystemID = DERIVATION_ID;
+      const template = GenericRequest.fromQrString(unsigned.toQrString());
+      expect(template.hasDelegatorSystemID()).toBe(true);
+      template.signature = options.signature;
+      template.setFlags();
+      expect(template.toBuffer()).toEqual(explicitShared.toBuffer());
+      expect(template.getDetailsIdentitySignatureHash(18167)).toEqual(explicitShared.getDetailsIdentitySignatureHash(18167));
     },
   );
 
@@ -115,9 +123,121 @@ describe('App encryption scope serialization', () => {
     const ordinary = new GenericResponse({ ...options, details: [detail()] });
     expect(() => ordinary.getDelegatorSystemID()).toThrow(/original request/);
     expect(ordinary.getDelegatorSystemID(DERIVATION_ID)).toBe(DERIVATION_ID);
-    const explicit = new GenericResponse({ ...options, details: [detail()], delegatorSystemID: DEFAULT_VERUS_CHAINID });
+    const explicit = new GenericResponse({
+      ...options, details: [detail()], requestDelegateSystemID: DERIVATION_ID, delegatorSystemID: DEFAULT_VERUS_CHAINID,
+    });
     expect(explicit.hasDelegatorSystemID()).toBe(true);
     expect(explicit.getDelegatorSystemID()).toBe(DEFAULT_VERUS_CHAINID);
+  });
+
+  test('response encryption preserves the canonical system selector and signing hash', () => {
+    const receipt = new AppAuthorizationResponseOrdinalVDXFObject({
+      data: new AppAuthorizationResponseDetails({
+        outcome: 1, requestSigningSystemID: DERIVATION_ID, delegateID: APP_ID,
+      }),
+    });
+    const descriptor = new DataDescriptorOrdinalVDXFObject({
+      data: new DataDescriptor({
+        flags: DataDescriptor.FLAG_ENCRYPTED_DATA, epk: Buffer.alloc(32, 1), objectdata: Buffer.from('ciphertext'),
+      }),
+    });
+    const options = {
+      appOrDelegatorID: address(APP_ID),
+      signature: new VerifiableSignatureData({
+        version: new BN(1), systemID: address(DEFAULT_VERUS_CHAINID), identityID: address(APP_ID),
+      }),
+    };
+    const fromReceipt = (delegatorSystemID?: string) => {
+      const reply = new GenericResponse({ ...options, details: [receipt], delegatorSystemID });
+      reply.details = [descriptor];
+      reply.setDetailsAreEncrypted();
+      reply.setFlags();
+      return reply;
+    };
+    const opaque = { ...options, details: [descriptor], flags: GenericResponse.FLAG_DETAILS_ARE_ENCRYPTED };
+    const inherited = fromReceipt();
+    for (const delegatorSystemID of [undefined, DERIVATION_ID, DEFAULT_VERUS_CHAINID]) {
+      const system = delegatorSystemID ?? DERIVATION_ID;
+      const encrypted = fromReceipt(delegatorSystemID);
+      const direct = new GenericResponse({ ...opaque, requestDelegateSystemID: DERIVATION_ID, delegatorSystemID });
+      const input: GenericResponseInterface = encrypted;
+      const copy = new GenericResponse(input);
+      expect(copy.getDelegatorSystemID()).toBe(system);
+      expect(copy.toBuffer()).toEqual(encrypted.toBuffer());
+      expect(copy.getDetailsIdentitySignatureHash(18167)).toEqual(encrypted.getDetailsIdentitySignatureHash(18167));
+      expect(direct.toBuffer()).toEqual(encrypted.toBuffer());
+      expect(direct.getRawDataSha256()).toEqual(encrypted.getRawDataSha256());
+      expect(encrypted.getDelegatorSystemID()).toBe(system);
+      expect(encrypted.hasDelegatorSystemID()).toBe(system !== DERIVATION_ID);
+      expect(encrypted.getRawDataSha256().equals(inherited.getRawDataSha256())).toBe(system === DERIVATION_ID);
+      const parsed = new GenericResponse();
+      parsed.fromBuffer(encrypted.toBuffer());
+      expect(parsed.toBuffer()).toEqual(encrypted.toBuffer());
+      expect(parsed.getDelegatorSystemID(DERIVATION_ID)).toBe(system);
+      parsed.flags = parsed.flags.xor(GenericResponse.FLAG_DETAILS_ARE_ENCRYPTED);
+      parsed.setDetailsFromBuffer(receipt.toBuffer());
+      expect(parsed.getDelegatorSystemID(DERIVATION_ID)).toBe(system);
+    }
+    expect(() => new GenericResponse({ ...opaque, delegatorSystemID: DERIVATION_ID })).toThrow(/original request/);
+    expect(() => new GenericResponse({ ...opaque, requestDelegateSystemID: 'invalid' })).toThrow();
+    expect(() => new GenericResponse({ ...options, details: [receipt], requestDelegateSystemID: DEFAULT_VERUS_CHAINID }))
+      .toThrow(/does not match/);
+    const distinct = fromReceipt(DEFAULT_VERUS_CHAINID).toBuffer();
+    const known = new GenericResponse({ details: [], requestDelegateSystemID: DEFAULT_VERUS_CHAINID });
+    expect(() => known.fromBuffer(distinct)).toThrow(/Redundant/);
+    const wrongContext = new GenericResponse({ details: [], requestDelegateSystemID: DEFAULT_VERUS_CHAINID });
+    wrongContext.fromBuffer(inherited.toBuffer());
+    wrongContext.flags = wrongContext.flags.xor(GenericResponse.FLAG_DETAILS_ARE_ENCRYPTED);
+    expect(() => wrongContext.setDetailsFromBuffer(receipt.toBuffer())).toThrow(/does not match/);
+    const reused = new GenericResponse({ ...options, details: [receipt] });
+    reused.fromBuffer(distinct);
+    expect(() => reused.getDelegatorSystemID(DEFAULT_VERUS_CHAINID)).toThrow(/Redundant/);
+    const opaqueCopy = new GenericResponse(reused);
+    expect(opaqueCopy.toBuffer()).toEqual(distinct);
+    expect(() => opaqueCopy.getDelegatorSystemID(DEFAULT_VERUS_CHAINID)).toThrow(/Redundant/);
+    reused.delegatorSystemID = DERIVATION_ID;
+    expect(() => reused.toBuffer()).toThrow(/original request/);
+    const redundant = new GenericResponse();
+    redundant.fromBuffer(distinct);
+    redundant.flags = redundant.flags.xor(GenericResponse.FLAG_DETAILS_ARE_ENCRYPTED);
+    const sameChainReceipt = new AppAuthorizationResponseOrdinalVDXFObject({
+      data: new AppAuthorizationResponseDetails({
+        outcome: 1, requestSigningSystemID: DEFAULT_VERUS_CHAINID, delegateID: APP_ID,
+      }),
+    });
+    expect(() => redundant.setDetailsFromBuffer(sameChainReceipt.toBuffer())).toThrow(/Redundant/);
+    expect(() => redundant.toBuffer()).toThrow(/Redundant/);
+  });
+
+  test.each([undefined, APP_ID])('signing rechecks the receipt system for app scope %s', appID => {
+    const receipt = new AppAuthorizationResponseOrdinalVDXFObject({
+      data: new AppAuthorizationResponseDetails({
+        outcome: 1, requestSigningSystemID: DERIVATION_ID, delegateID: APP_ID,
+      }),
+    });
+    const response = new GenericResponse({
+      details: [receipt], appOrDelegatorID: appID ? address(appID) : undefined, requestDelegateSystemID: DERIVATION_ID,
+      signature: new VerifiableSignatureData({
+        version: new BN(1), systemID: address(DEFAULT_VERUS_CHAINID), identityID: address(APP_ID),
+      }),
+    });
+    expect(response.getDetailsIdentitySignatureHash(18167)).toHaveLength(32);
+    receipt.data.requestSigningSystemID = DEFAULT_VERUS_CHAINID;
+    expect(() => response.toBuffer()).toThrow(/does not match/);
+    expect(() => response.toJson()).toThrow(/does not match/);
+    expect(() => response.getDetailsIdentitySignatureHash(18167)).toThrow(/does not match/);
+  });
+
+  test('read operations preserve a frozen scoped envelope', () => {
+    const request = new GenericRequest({ details: [detail()], appOrDelegatorID: address(APP_ID) });
+    const bytes = request.toBuffer();
+    const hash = request.getRawDataSha256();
+    const json = request.toJson();
+    Object.freeze(request);
+    expect(request.getByteLength()).toBe(bytes.length);
+    expect(request.toBuffer()).toEqual(bytes);
+    expect(request.getRawDataSha256()).toEqual(hash);
+    expect(request.toJson()).toEqual(json);
   });
 
   test('rejects invalid, orphaned and redundant delegator system selectors', () => {

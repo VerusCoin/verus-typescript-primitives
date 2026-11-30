@@ -61,6 +61,10 @@ on `getDelegatorSystemID(rootSystemID)`. The optional `m` holds the storage mani
 Storage bindings continue to inherit the delegate's system. On an authorization
 reply, verify `requestSigningSystemID` against the original request's signer
 before using it as the default for the delegator system.
+When constructing a response with an explicit `delegatorSystemID` and the
+details do not identify the request's delegate system (for example, after
+encryption), pass the verified request's system as `requestDelegateSystemID`.
+Only a distinct delegator system is written to the wire.
 
 ### App encryption requests
 

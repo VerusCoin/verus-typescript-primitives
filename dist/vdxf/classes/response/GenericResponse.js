@@ -1,4 +1,15 @@
 "use strict";
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.GenericResponse = void 0;
 const bn_js_1 = require("bn.js");
@@ -7,12 +18,22 @@ const bufferutils_1 = require("../../../utils/bufferutils");
 const DataDescriptor_1 = require("../../../pbaas/DataDescriptor");
 const varuint_1 = require("../../../utils/varuint");
 const AppAuthorizationResponseOrdinalVDXFObject_1 = require("../ordinals/AppAuthorizationResponseOrdinalVDXFObject");
+const AppAuthorizationGrant_1 = require("../../../pbaas/AppAuthorizationGrant");
 class GenericResponse extends GenericEnvelope_1.GenericEnvelope {
     constructor(envelope = {
         details: [],
         flags: GenericResponse.BASE_FLAGS
     }) {
-        super(envelope);
+        const { delegatorSystemID } = envelope, baseEnvelope = __rest(envelope, ["delegatorSystemID"]);
+        super(baseEnvelope);
+        if (envelope.requestDelegateSystemID !== undefined) {
+            this.requestDelegateSystemID = (0, AppAuthorizationGrant_1.resolveDelegatorSystemID)(envelope.requestDelegateSystemID);
+        }
+        if (envelope instanceof GenericResponse) {
+            this.receiptDelegateSystemID = envelope.receiptDelegateSystemID;
+            this.decodedDelegatorSystemID = envelope.decodedDelegatorSystemID;
+        }
+        this.delegatorSystemID = delegatorSystemID;
         this.requestHash = envelope.requestHash;
         this.handledBy = envelope.handledBy;
         this.setFlags();
@@ -25,11 +46,17 @@ class GenericResponse extends GenericEnvelope_1.GenericEnvelope {
         return !!(this.flags.and(GenericResponse.FLAG_HAS_REQUEST_HASH).toNumber());
     }
     defaultDelegatorSystemID() {
+        var _a, _b;
         // The user signs the response. The authorization result identifies the original delegate system.
-        const result = this.getDetails();
-        return result instanceof AppAuthorizationResponseOrdinalVDXFObject_1.AppAuthorizationResponseOrdinalVDXFObject
+        const result = (_a = this.details) === null || _a === void 0 ? void 0 : _a[0];
+        const declaredSystemID = result instanceof AppAuthorizationResponseOrdinalVDXFObject_1.AppAuthorizationResponseOrdinalVDXFObject
             ? result.data.requestSigningSystemID
             : undefined;
+        if (declaredSystemID !== undefined && this.requestDelegateSystemID !== undefined &&
+            declaredSystemID !== this.requestDelegateSystemID) {
+            throw new Error("Delegate system does not match the original request");
+        }
+        return (_b = declaredSystemID !== null && declaredSystemID !== void 0 ? declaredSystemID : this.requestDelegateSystemID) !== null && _b !== void 0 ? _b : this.receiptDelegateSystemID;
     }
     hasHandledBy() {
         return !!(this.flags.and(GenericResponse.FLAG_HAS_HANDLED_BY).toNumber());
@@ -41,6 +68,8 @@ class GenericResponse extends GenericEnvelope_1.GenericEnvelope {
         this.flags = this.flags.or(GenericResponse.FLAG_HAS_HANDLED_BY);
     }
     setFlags() {
+        // Encrypting replaces the typed receipt with a descriptor in the same envelope.
+        this.receiptDelegateSystemID = this.defaultDelegatorSystemID();
         super.setFlags();
         if (this.requestHash)
             this.setHasRequestHash();
@@ -48,6 +77,7 @@ class GenericResponse extends GenericEnvelope_1.GenericEnvelope {
             this.setHasHandledBy();
     }
     getByteLengthOptionalSig(includeSig = true, forHashing = false) {
+        this.defaultDelegatorSystemID();
         let length = super.getByteLengthOptionalSig(includeSig, forHashing);
         if (this.hasRequestHash()) {
             const hashLen = this.requestHash.length;
@@ -73,10 +103,16 @@ class GenericResponse extends GenericEnvelope_1.GenericEnvelope {
         }
         return writer.buffer;
     }
+    setDetailsFromBuffer(buffer, offset = 0) {
+        const nextOffset = super.setDetailsFromBuffer(buffer, offset);
+        this.receiptDelegateSystemID = this.defaultDelegatorSystemID();
+        return nextOffset;
+    }
     fromBuffer(buffer, offset) {
         if (buffer.length == 0)
             throw new Error("Cannot create response from empty buffer");
         const reader = new bufferutils_1.default.BufferReader(buffer, offset);
+        this.receiptDelegateSystemID = undefined;
         reader.offset = super.fromBuffer(reader.buffer, reader.offset);
         if (this.hasRequestHash()) {
             this.requestHashType = new bn_js_1.BN(reader.readCompactSize());
@@ -88,6 +124,7 @@ class GenericResponse extends GenericEnvelope_1.GenericEnvelope {
         return reader.offset;
     }
     toJson() {
+        this.defaultDelegatorSystemID();
         const parentJson = super.toJson();
         if (this.hasRequestHash()) {
             parentJson["requesthash"] = this.requestHash.toString('hex');

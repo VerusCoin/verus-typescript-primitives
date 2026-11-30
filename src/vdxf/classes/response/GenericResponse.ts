@@ -6,6 +6,7 @@ import { BigNumber } from '../../../utils/types/BigNumber';
 import { EHashTypes } from '../../../pbaas/DataDescriptor';
 import varuint from '../../../utils/varuint';
 import { AppAuthorizationResponseOrdinalVDXFObject } from '../ordinals/AppAuthorizationResponseOrdinalVDXFObject';
+import { resolveDelegatorSystemID } from '../../../pbaas/AppAuthorizationGrant';
 
 export type GenericResponseJson = GenericEnvelopeJson & {
   requesthash?: string,
@@ -16,13 +17,17 @@ export type GenericResponseJson = GenericEnvelopeJson & {
 export type GenericResponseInterface = GenericEnvelopeInterface & {
   requestHash?: Buffer,
   requestHashType?: BigNumber,
-  handledBy?: GenericRequestHandlerIdentifier
+  handledBy?: GenericRequestHandlerIdentifier,
+  /** Verified original request's delegate system, for replies whose details do not identify it. */
+  requestDelegateSystemID?: string
 }
 
 export class GenericResponse extends GenericEnvelope implements SerializableEntity {
   requestHash?: Buffer;
   requestHashType?: BigNumber;
   handledBy: GenericRequestHandlerIdentifier;
+  readonly requestDelegateSystemID?: string;
+  private receiptDelegateSystemID?: string;
 
   static VERSION_CURRENT = new BN(1, 10);
   static VERSION_FIRSTVALID = new BN(1, 10);
@@ -46,8 +51,17 @@ export class GenericResponse extends GenericEnvelope implements SerializableEnti
       flags: GenericResponse.BASE_FLAGS
     }
   ) {
-    super(envelope)
+    const { delegatorSystemID, ...baseEnvelope } = envelope;
+    super(baseEnvelope);
 
+    if (envelope.requestDelegateSystemID !== undefined) {
+      this.requestDelegateSystemID = resolveDelegatorSystemID(envelope.requestDelegateSystemID);
+    }
+    if (envelope instanceof GenericResponse) {
+      this.receiptDelegateSystemID = envelope.receiptDelegateSystemID;
+      this.decodedDelegatorSystemID = envelope.decodedDelegatorSystemID;
+    }
+    this.delegatorSystemID = delegatorSystemID;
     this.requestHash = envelope.requestHash;
     this.handledBy = envelope.handledBy;
 
@@ -66,10 +80,15 @@ export class GenericResponse extends GenericEnvelope implements SerializableEnti
 
   protected defaultDelegatorSystemID(): string | undefined {
     // The user signs the response. The authorization result identifies the original delegate system.
-    const result = this.getDetails();
-    return result instanceof AppAuthorizationResponseOrdinalVDXFObject
+    const result = this.details?.[0];
+    const declaredSystemID = result instanceof AppAuthorizationResponseOrdinalVDXFObject
       ? result.data.requestSigningSystemID
       : undefined;
+    if (declaredSystemID !== undefined && this.requestDelegateSystemID !== undefined &&
+        declaredSystemID !== this.requestDelegateSystemID) {
+      throw new Error("Delegate system does not match the original request");
+    }
+    return declaredSystemID ?? this.requestDelegateSystemID ?? this.receiptDelegateSystemID;
   }
 
   hasHandledBy() {
@@ -85,6 +104,8 @@ export class GenericResponse extends GenericEnvelope implements SerializableEnti
   }
 
   setFlags() {
+    // Encrypting replaces the typed receipt with a descriptor in the same envelope.
+    this.receiptDelegateSystemID = this.defaultDelegatorSystemID();
     super.setFlags();
 
     if (this.requestHash) this.setHasRequestHash();
@@ -92,6 +113,7 @@ export class GenericResponse extends GenericEnvelope implements SerializableEnti
   }
 
   protected getByteLengthOptionalSig(includeSig = true, forHashing = false): number {
+    this.defaultDelegatorSystemID();
     let length = super.getByteLengthOptionalSig(includeSig, forHashing);
 
     if (this.hasRequestHash()) {
@@ -131,11 +153,18 @@ export class GenericResponse extends GenericEnvelope implements SerializableEnti
     return writer.buffer;
   }
 
+  setDetailsFromBuffer(buffer: Buffer, offset = 0): number {
+    const nextOffset = super.setDetailsFromBuffer(buffer, offset);
+    this.receiptDelegateSystemID = this.defaultDelegatorSystemID();
+    return nextOffset;
+  }
+
   fromBuffer(buffer: Buffer, offset?: number): number {
     if (buffer.length == 0) throw new Error("Cannot create response from empty buffer");
 
     const reader = new bufferutils.BufferReader(buffer, offset);
 
+    this.receiptDelegateSystemID = undefined;
     reader.offset = super.fromBuffer(reader.buffer, reader.offset);
 
     if (this.hasRequestHash()) {
@@ -151,6 +180,7 @@ export class GenericResponse extends GenericEnvelope implements SerializableEnti
   }
 
   toJson(): GenericResponseJson {
+    this.defaultDelegatorSystemID();
     const parentJson = super.toJson();
 
     if (this.hasRequestHash()) {

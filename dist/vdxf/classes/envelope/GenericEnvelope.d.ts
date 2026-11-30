@@ -45,6 +45,7 @@ export declare class GenericEnvelope extends SerializableEntityBase implements S
     salt?: Buffer;
     appOrDelegatorID?: CompactIAddressObject;
     delegatorSystemID?: string;
+    protected decodedDelegatorSystemID?: string;
     details: Array<OrdinalVDXFObject>;
     static VERSION_CURRENT: import("bn.js");
     static VERSION_FIRSTVALID: import("bn.js");
@@ -71,6 +72,7 @@ export declare class GenericEnvelope extends SerializableEntityBase implements S
     protected defaultDelegatorSystemID(): string | undefined;
     /** A response without a delegate reference inherits the original request's delegate system. */
     getDelegatorSystemID(requestDelegateSystemID?: string): string;
+    private validateDecodedDelegatorSystemID;
     private setAppScopeFlags;
     isTestnet(): boolean;
     detailsAreEncrypted(): boolean;
