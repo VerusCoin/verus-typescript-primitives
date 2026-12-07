@@ -8,6 +8,22 @@ import {
 import { SERIALIZED_AUTHENTICATION_REQUEST_DETAILS, TEST_CHALLENGE_ID, TEST_IDENTITY_ID_1, TEST_IDENTITY_ID_2, TEST_IDENTITY_ID_3, TEST_SYSTEMID } from "../constants/fixtures";
 
 describe("AuthenticationRequestDetails", () => {
+  test("preserves the storage discovery flag without adding a payload", () => {
+    const request = new AuthenticationRequestDetails({
+      flags: AuthenticationRequestDetails.FLAG_RETURN_STORAGE_IDENTITIES,
+    });
+
+    expect(request.toBuffer()).toEqual(Buffer.from([0x08]));
+
+    const decoded = new AuthenticationRequestDetails();
+    expect(decoded.fromBuffer(request.toBuffer())).toBe(1);
+    expect(decoded.returnStorageIdentities()).toBe(true);
+
+    // Login validation recalculates the flags from zero, including explicit requests.
+    expect(decoded.calcFlags(new BN(0))).toEqual(request.flags);
+    expect(AuthenticationRequestDetails.fromJson(decoded.toJson()).toBuffer()).toEqual(request.toBuffer());
+  });
+
   describe("constructor and basic properties", () => {
     test("creates instance with minimal required data", () => {
       const details = new AuthenticationRequestDetails();
@@ -18,6 +34,7 @@ describe("AuthenticationRequestDetails", () => {
       newDetails.fromBuffer(detailsBuffer);
 
       expect(details.flags?.toString()).toBe("0");
+      expect(details.returnStorageIdentities()).toBe(false);
       expect(details.recipientConstraints).toBeNull();
       expect(detailsBuffer.toString('hex')).toBe(newDetails.toBuffer().toString('hex'));
     });

@@ -50,6 +50,8 @@ export class AuthenticationRequestDetails extends SerializableEntityBase impleme
   static FLAG_HAS_REQUEST_ID = new BN(1, 10);
   static FLAG_HAS_RECIPIENT_CONSTRAINTS = new BN(2, 10);
   static FLAG_HAS_EXPIRY_TIME = new BN(4, 10);
+  /** Ask the wallet to return storage from the selected user's current grant to the verified delegate. */
+  static FLAG_RETURN_STORAGE_IDENTITIES = new BN(8);
 
   constructor(
     request?: AuthenticationRequestDetailsInterface 
@@ -75,6 +77,10 @@ export class AuthenticationRequestDetails extends SerializableEntityBase impleme
     return this.flags.and(AuthenticationRequestDetails.FLAG_HAS_EXPIRY_TIME).eq(AuthenticationRequestDetails.FLAG_HAS_EXPIRY_TIME);
   }
 
+  returnStorageIdentities(): boolean {
+    return !this.flags.and(AuthenticationRequestDetails.FLAG_RETURN_STORAGE_IDENTITIES).isZero();
+  }
+
   calcFlags(flags: BigNumber = this.flags): BigNumber {
     if (this.requestID) {
       flags = flags.or(AuthenticationRequestDetails.FLAG_HAS_REQUEST_ID);
@@ -84,7 +90,13 @@ export class AuthenticationRequestDetails extends SerializableEntityBase impleme
     }
     if (this.expiryTime) {
       flags = flags.or(AuthenticationRequestDetails.FLAG_HAS_EXPIRY_TIME);
-    } 
+    }
+
+    // This bit expresses intent and has no payload to derive it from.
+    if (this.returnStorageIdentities()) {
+      flags = flags.or(AuthenticationRequestDetails.FLAG_RETURN_STORAGE_IDENTITIES);
+    }
+
     return flags;
   }
 

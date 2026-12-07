@@ -39,6 +39,9 @@ class AuthenticationRequestDetails extends SerializableEntityBase_1.Serializable
     hasExpiryTime() {
         return this.flags.and(AuthenticationRequestDetails.FLAG_HAS_EXPIRY_TIME).eq(AuthenticationRequestDetails.FLAG_HAS_EXPIRY_TIME);
     }
+    returnStorageIdentities() {
+        return !this.flags.and(AuthenticationRequestDetails.FLAG_RETURN_STORAGE_IDENTITIES).isZero();
+    }
     calcFlags(flags = this.flags) {
         if (this.requestID) {
             flags = flags.or(AuthenticationRequestDetails.FLAG_HAS_REQUEST_ID);
@@ -48,6 +51,10 @@ class AuthenticationRequestDetails extends SerializableEntityBase_1.Serializable
         }
         if (this.expiryTime) {
             flags = flags.or(AuthenticationRequestDetails.FLAG_HAS_EXPIRY_TIME);
+        }
+        // This bit expresses intent and has no payload to derive it from.
+        if (this.returnStorageIdentities()) {
+            flags = flags.or(AuthenticationRequestDetails.FLAG_RETURN_STORAGE_IDENTITIES);
         }
         return flags;
     }
@@ -156,3 +163,5 @@ exports.AuthenticationRequestDetails = AuthenticationRequestDetails;
 AuthenticationRequestDetails.FLAG_HAS_REQUEST_ID = new bn_js_1.BN(1, 10);
 AuthenticationRequestDetails.FLAG_HAS_RECIPIENT_CONSTRAINTS = new bn_js_1.BN(2, 10);
 AuthenticationRequestDetails.FLAG_HAS_EXPIRY_TIME = new bn_js_1.BN(4, 10);
+/** Ask the wallet to return storage from the selected user's current grant to the verified delegate. */
+AuthenticationRequestDetails.FLAG_RETURN_STORAGE_IDENTITIES = new bn_js_1.BN(8);

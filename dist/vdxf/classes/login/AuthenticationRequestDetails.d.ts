@@ -37,10 +37,13 @@ export declare class AuthenticationRequestDetails extends SerializableEntityBase
     static FLAG_HAS_REQUEST_ID: import("bn.js");
     static FLAG_HAS_RECIPIENT_CONSTRAINTS: import("bn.js");
     static FLAG_HAS_EXPIRY_TIME: import("bn.js");
+    /** Ask the wallet to return storage from the selected user's current grant to the verified delegate. */
+    static FLAG_RETURN_STORAGE_IDENTITIES: import("bn.js");
     constructor(request?: AuthenticationRequestDetailsInterface);
     hasRequestID(): boolean;
     hasRecipentConstraints(): boolean;
     hasExpiryTime(): boolean;
+    returnStorageIdentities(): boolean;
     calcFlags(flags?: BigNumber): BigNumber;
     getByteLength(): number;
     toBuffer(): Buffer;
