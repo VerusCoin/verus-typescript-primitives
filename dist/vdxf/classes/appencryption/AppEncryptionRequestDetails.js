@@ -12,10 +12,10 @@
  * Serialization and isValid() do not establish signature validity or authorization.
  *
  * First derive with fromId = the user's ID, toId = the authorized app scope, and
- * the wallet's key material. Without derivationID, return this address and keys.
- * With derivationID, derive again using the first result's extended spending key,
- * fromId = the same user's ID, and toId = derivationID. Return only the second
- * address and keys. derivationID can be any ID and never replaces the app scope
+ * the wallet's key material. Without secondaryDerivationID, return this address and keys.
+ * With secondaryDerivationID, derive again using the first result's extended spending key,
+ * fromId = the same user's ID, and toId = secondaryDerivationID. Return only the second
+ * address and keys. secondaryDerivationID can be any ID and never replaces the app scope
  * in the first derivation. Clients perform these operations with zGetEncryptionAddress.
  * The first call uses derivationNumber as its encryption index; the second uses
  * secondaryDerivationNumber, which defaults to zero when omitted.
@@ -43,7 +43,7 @@ class AppEncryptionRequestDetails extends SerializableEntityBase_1.SerializableE
         this.flags = (data === null || data === void 0 ? void 0 : data.flags) || new bn_js_1.BN(0);
         this.encryptResponseToAddress = (data === null || data === void 0 ? void 0 : data.encryptResponseToAddress) || null;
         this.derivationNumber = (data === null || data === void 0 ? void 0 : data.derivationNumber) || new bn_js_1.BN(0);
-        this.derivationID = data === null || data === void 0 ? void 0 : data.derivationID;
+        this.secondaryDerivationID = data === null || data === void 0 ? void 0 : data.secondaryDerivationID;
         this.secondaryDerivationNumber = (_a = data === null || data === void 0 ? void 0 : data.secondaryDerivationNumber) !== null && _a !== void 0 ? _a : new bn_js_1.BN(0);
         this.requestID = data === null || data === void 0 ? void 0 : data.requestID;
         this.setFlags();
@@ -59,8 +59,8 @@ class AppEncryptionRequestDetails extends SerializableEntityBase_1.SerializableE
         if (this.encryptResponseToAddress != null) {
             flags = flags.or(AppEncryptionRequestDetails.FLAG_HAS_ENCRYPT_RESPONSE_TO_ADDRESS);
         }
-        if (this.derivationID != null) {
-            flags = flags.or(AppEncryptionRequestDetails.FLAG_HAS_DERIVATION_ID);
+        if (this.secondaryDerivationID != null) {
+            flags = flags.or(AppEncryptionRequestDetails.FLAG_HAS_SECONDARY_DERIVATION_ID);
         }
         return flags;
     }
@@ -70,8 +70,8 @@ class AppEncryptionRequestDetails extends SerializableEntityBase_1.SerializableE
         valid && (valid = this.secondaryDerivationNumber != null && this.secondaryDerivationNumber.gte(new bn_js_1.BN(0)));
         return valid;
     }
-    hasDerivationID(flags = this.flags) {
-        return flags.and(AppEncryptionRequestDetails.FLAG_HAS_DERIVATION_ID).gt(new bn_js_1.BN(0));
+    hasSecondaryDerivationID(flags = this.flags) {
+        return flags.and(AppEncryptionRequestDetails.FLAG_HAS_SECONDARY_DERIVATION_ID).gt(new bn_js_1.BN(0));
     }
     hasRequestID(flags = this.flags) {
         return flags.and(AppEncryptionRequestDetails.FLAG_HAS_REQUEST_ID).gt(new bn_js_1.BN(0));
@@ -89,8 +89,8 @@ class AppEncryptionRequestDetails extends SerializableEntityBase_1.SerializableE
             length += this.encryptResponseToAddress.getByteLength();
         }
         length += varint_1.default.encodingLength(this.derivationNumber);
-        if (this.hasDerivationID()) {
-            length += this.derivationID.getByteLength();
+        if (this.hasSecondaryDerivationID()) {
+            length += this.secondaryDerivationID.getByteLength();
             length += varint_1.default.encodingLength(this.secondaryDerivationNumber);
         }
         if (this.hasRequestID()) {
@@ -107,8 +107,8 @@ class AppEncryptionRequestDetails extends SerializableEntityBase_1.SerializableE
         }
         // Write mandatory derivation number
         writer.writeVarInt(this.derivationNumber);
-        if (this.hasDerivationID()) {
-            writer.writeSlice(this.derivationID.toBuffer());
+        if (this.hasSecondaryDerivationID()) {
+            writer.writeSlice(this.secondaryDerivationID.toBuffer());
             writer.writeVarInt(this.secondaryDerivationNumber);
         }
         if (this.hasRequestID()) {
@@ -127,14 +127,14 @@ class AppEncryptionRequestDetails extends SerializableEntityBase_1.SerializableE
         }
         // Read mandatory derivation number
         this.derivationNumber = reader.readVarInt();
-        if (this.hasDerivationID()) {
-            const derivationIDObj = new CompactAddressObject_1.CompactIAddressObject({ type: CompactAddressObject_1.CompactIAddressObject.TYPE_I_ADDRESS, address: '', rootSystemName });
-            reader.offset = derivationIDObj.fromBuffer(reader.buffer, reader.offset);
-            this.derivationID = derivationIDObj;
+        if (this.hasSecondaryDerivationID()) {
+            const secondaryDerivationIDObj = new CompactAddressObject_1.CompactIAddressObject({ type: CompactAddressObject_1.CompactIAddressObject.TYPE_I_ADDRESS, address: '', rootSystemName });
+            reader.offset = secondaryDerivationIDObj.fromBuffer(reader.buffer, reader.offset);
+            this.secondaryDerivationID = secondaryDerivationIDObj;
             this.secondaryDerivationNumber = reader.readVarInt();
         }
         else {
-            this.derivationID = undefined;
+            this.secondaryDerivationID = undefined;
             this.secondaryDerivationNumber = new bn_js_1.BN(0);
         }
         if (this.hasRequestID()) {
@@ -150,8 +150,8 @@ class AppEncryptionRequestDetails extends SerializableEntityBase_1.SerializableE
             flags: this.flags.toNumber(),
             encryptresponsetoaddress: this.hasEncryptResponseToAddress() ? this.encryptResponseToAddress.toAddressString() : undefined,
             derivationnumber: this.derivationNumber.toNumber(),
-            derivationid: this.hasDerivationID() ? this.derivationID.toJson() : undefined,
-            secondaryderivationnumber: this.hasDerivationID() ? this.secondaryDerivationNumber.toNumber() : undefined,
+            secondaryderivationid: this.hasSecondaryDerivationID() ? this.secondaryDerivationID.toJson() : undefined,
+            secondaryderivationnumber: this.hasSecondaryDerivationID() ? this.secondaryDerivationNumber.toNumber() : undefined,
             requestid: (_a = this.requestID) === null || _a === void 0 ? void 0 : _a.toJson()
         };
     }
@@ -164,8 +164,8 @@ class AppEncryptionRequestDetails extends SerializableEntityBase_1.SerializableE
             instance.encryptResponseToAddress = pbaas_1.SaplingPaymentAddress.fromAddressString(json.encryptresponsetoaddress);
         }
         instance.derivationNumber = new bn_js_1.BN(json.derivationnumber);
-        if (instance.hasDerivationID()) {
-            instance.derivationID = CompactAddressObject_1.CompactIAddressObject.fromCompactAddressObjectJson(json === null || json === void 0 ? void 0 : json.derivationid);
+        if (instance.hasSecondaryDerivationID()) {
+            instance.secondaryDerivationID = CompactAddressObject_1.CompactIAddressObject.fromCompactAddressObjectJson(json === null || json === void 0 ? void 0 : json.secondaryderivationid);
             instance.secondaryDerivationNumber = new bn_js_1.BN((_a = json.secondaryderivationnumber) !== null && _a !== void 0 ? _a : 0);
         }
         if (instance.hasRequestID()) {
@@ -181,5 +181,5 @@ AppEncryptionRequestDetails.LAST_VERSION = new bn_js_1.BN(1);
 AppEncryptionRequestDetails.DEFAULT_VERSION = new bn_js_1.BN(1);
 AppEncryptionRequestDetails.FLAG_HAS_REQUEST_ID = new bn_js_1.BN(1);
 AppEncryptionRequestDetails.FLAG_HAS_ENCRYPT_RESPONSE_TO_ADDRESS = new bn_js_1.BN(2);
-AppEncryptionRequestDetails.FLAG_HAS_DERIVATION_ID = new bn_js_1.BN(4);
+AppEncryptionRequestDetails.FLAG_HAS_SECONDARY_DERIVATION_ID = new bn_js_1.BN(4);
 AppEncryptionRequestDetails.FLAG_RETURN_ESK = new bn_js_1.BN(8); //flag to signal to return the Extended Spending Key

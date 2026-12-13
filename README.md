@@ -106,17 +106,17 @@ one key in a higher-threshold identity is insufficient. Serialization and
 
 The first `zGetEncryptionAddress` call uses the wallet user's ID as `fromId`,
 the authorized scope as `toId`, and the wallet's existing key material. Without
-`derivationID`, that result is the response. With `derivationID`, make a second
+`secondaryDerivationID`, that result is the response. With `secondaryDerivationID`, make a second
 call with the first result's extended spending key as key material, the same
-user's ID as `fromId`, and `derivationID` as `toId`. Return only this second
-address and its keys. The optional `derivationID` can be any ID; it never
+user's ID as `fromId`, and `secondaryDerivationID` as `toId`. Return only this second
+address and its keys. The optional `secondaryDerivationID` can be any ID; it never
 replaces the app scope in the first call.
 
 For the Mobile integration, use `derivationNumber` as the first call's
 `encryptionIndex`, and `secondaryDerivationNumber` as the second call's
 `encryptionIndex`. The optional secondary number defaults to zero, including
 when `secondaryderivationnumber` is omitted from JSON. It is used only when
-`derivationID` is present. Keep `hdIndex` at its current default. The first call must set
+`secondaryDerivationID` is present. Keep `hdIndex` at its current default. The first call must set
 `returnSecret: true` when a second call is needed. Decode its Bech32 spending
 key to raw hex for the second call's `extsk`; the native API has no parameter
 for the intermediate z-address. The final call's `returnSecret` follows
@@ -129,8 +129,8 @@ are client responsibilities. These primitives serialize the scope and details
 into the signed request and represent the final address and keys in
 `AppEncryptionResponseDetails`.
 
-On the wire, the `FLAG_HAS_DERIVATION_ID` payload contains the compact
-`derivationID` immediately followed by a VarInt `secondaryDerivationNumber`,
+On the wire, the `FLAG_HAS_SECONDARY_DERIVATION_ID` payload contains the compact
+`secondaryDerivationID` immediately followed by a VarInt `secondaryDerivationNumber`,
 including an explicit zero for the default. The optional `requestID` follows
 both fields. This is the sole format; there is no legacy decoding path.
 

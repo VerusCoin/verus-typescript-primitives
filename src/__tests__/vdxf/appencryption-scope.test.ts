@@ -14,11 +14,11 @@ import { AppAuthorizationResponseOrdinalVDXFObject } from '../../vdxf/classes/or
 const APP_ID = 'iPsFBfFoCcxtuZNzE8yxPQhXVn4dmytf8j';
 const DERIVATION_ID = 'iK7a5JNJnbeuYWVHCDRpJosj3irGJ5Qa8c';
 const address = (id: string) => CompactIAddressObject.fromAddress(id);
-const detail = (derivationID?: string, secondaryDerivationNumber = 0) => new AppEncryptionRequestOrdinalVDXFObject({
+const detail = (secondaryDerivationID?: string, secondaryDerivationNumber = 0) => new AppEncryptionRequestOrdinalVDXFObject({
   data: new AppEncryptionRequestDetails({
     flags: new BN(0),
     derivationNumber: new BN(7),
-    derivationID: derivationID ? address(derivationID) : undefined,
+    secondaryDerivationID: secondaryDerivationID ? address(secondaryDerivationID) : undefined,
     secondaryDerivationNumber: new BN(secondaryDerivationNumber),
   }),
 });
@@ -56,7 +56,7 @@ describe('App encryption scope serialization', () => {
     const details = (decoded.getDetails() as AppEncryptionRequestOrdinalVDXFObject).data;
 
     expect(decoded.appOrDelegatorID?.toIAddress()).toBe(APP_ID);
-    expect(details.derivationID?.toIAddress()).toBe(DERIVATION_ID);
+    expect(details.secondaryDerivationID?.toIAddress()).toBe(DERIVATION_ID);
     expect(AppEncryptionRequestDetails.fromJson(details.toJson()).toBuffer()).toEqual(details.toBuffer());
     expect(decoded.toBuffer()).toEqual(request.toBuffer());
   });
@@ -243,9 +243,9 @@ describe('App encryption scope serialization', () => {
   });
 
   test('request hashes commit independently to app scope and nested derivation', () => {
-    const request = (appID?: string, derivationID?: string, secondaryDerivationNumber = 0) => new GenericRequest({
+    const request = (appID?: string, secondaryDerivationID?: string, secondaryDerivationNumber = 0) => new GenericRequest({
       appOrDelegatorID: appID ? address(appID) : undefined,
-      details: [detail(derivationID, secondaryDerivationNumber)],
+      details: [detail(secondaryDerivationID, secondaryDerivationNumber)],
       signature: new VerifiableSignatureData({
         systemID: address(DEFAULT_VERUS_CHAINID),
         identityID: address(DEFAULT_VERUS_CHAINID),
@@ -266,18 +266,18 @@ describe('App encryption scope serialization', () => {
     }
   });
 
-  test('parsing details without a derivation clears a prepopulated derivation ID', () => {
+  test('parsing details without a derivation clears a prepopulated secondary derivation ID', () => {
     const unscoped = new AppEncryptionRequestDetails({ flags: new BN(0), derivationNumber: new BN(7) });
     const prepopulated = new AppEncryptionRequestDetails({
       flags: new BN(0),
       derivationNumber: new BN(0),
-      derivationID: address(DERIVATION_ID),
+      secondaryDerivationID: address(DERIVATION_ID),
     });
     prepopulated.fromBuffer(unscoped.toBuffer());
 
-    expect(prepopulated.hasDerivationID()).toBe(false);
-    expect(prepopulated.derivationID).toBeUndefined();
-    expect(prepopulated.toJson().derivationid).toBeUndefined();
+    expect(prepopulated.hasSecondaryDerivationID()).toBe(false);
+    expect(prepopulated.secondaryDerivationID).toBeUndefined();
+    expect(prepopulated.toJson().secondaryderivationid).toBeUndefined();
     expect(AppEncryptionRequestDetails.fromJson(prepopulated.toJson()).toBuffer()).toEqual(unscoped.toBuffer());
   });
 });

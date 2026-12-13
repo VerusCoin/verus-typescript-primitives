@@ -18,16 +18,16 @@ const SECONDARY_VECTORS = [
 
 describe('AppEncryptionRequestDetails secondary derivation number', () => {
   test.each(SECONDARY_VECTORS)('encodes secondary number $number as VarInt $hex', ({ number, hex }) => {
-    const derivationID = CompactIAddressObject.fromAddress(DERIVATION_ID);
+    const secondaryDerivationID = CompactIAddressObject.fromAddress(DERIVATION_ID);
     const details = new AppEncryptionRequestDetails({
       flags: new BN(0),
       derivationNumber: new BN(42),
-      derivationID,
+      secondaryDerivationID,
       secondaryDerivationNumber: new BN(number),
     });
     const canonical = Buffer.concat([
       Buffer.from('042a', 'hex'),
-      derivationID.toBuffer(),
+      secondaryDerivationID.toBuffer(),
       Buffer.from(hex, 'hex'),
     ]);
 
@@ -45,18 +45,18 @@ describe('AppEncryptionRequestDetails secondary derivation number', () => {
   });
 
   test('defaults omitted constructor and JSON secondary numbers to zero', () => {
-    const derivationID = CompactIAddressObject.fromAddress(DERIVATION_ID);
+    const secondaryDerivationID = CompactIAddressObject.fromAddress(DERIVATION_ID);
     const details = new AppEncryptionRequestDetails({
       flags: new BN(0),
       derivationNumber: new BN(42),
-      derivationID,
+      secondaryDerivationID,
     });
-    const canonical = Buffer.concat([Buffer.from('042a', 'hex'), derivationID.toBuffer(), Buffer.from('00', 'hex')]);
+    const canonical = Buffer.concat([Buffer.from('042a', 'hex'), secondaryDerivationID.toBuffer(), Buffer.from('00', 'hex')]);
     const fromJson = AppEncryptionRequestDetails.fromJson({
       version: 1,
       flags: 4,
       derivationnumber: 42,
-      derivationid: derivationID.toJson(),
+      secondaryderivationid: secondaryDerivationID.toJson(),
     });
 
     for (const value of [details, fromJson]) {
@@ -75,14 +75,14 @@ describe('AppEncryptionRequestDetails secondary derivation number', () => {
   });
 
   test('keeps reply and request fields aligned when parsing at an offset', () => {
-    const derivationID = CompactIAddressObject.fromAddress(DERIVATION_ID);
+    const secondaryDerivationID = CompactIAddressObject.fromAddress(DERIVATION_ID);
     const requestID = CompactIAddressObject.fromAddress(REQUEST_ID);
     const reply = SaplingPaymentAddress.fromAddressString(REPLY_ADDRESS);
     const canonical = Buffer.concat([
       Buffer.from('07', 'hex'),
       reply.toBuffer(),
       Buffer.from('2a', 'hex'),
-      derivationID.toBuffer(),
+      secondaryDerivationID.toBuffer(),
       Buffer.from('808000', 'hex'),
       requestID.toBuffer(),
     ]);
@@ -93,14 +93,14 @@ describe('AppEncryptionRequestDetails secondary derivation number', () => {
     expect(end).toBe(2 + canonical.length);
     expect(framed.subarray(end).toString('hex')).toBe('ccdd');
     expect(decoded.encryptResponseToAddress?.toAddressString()).toBe(REPLY_ADDRESS);
-    expect(decoded.derivationID?.toIAddress()).toBe(DERIVATION_ID);
+    expect(decoded.secondaryDerivationID?.toIAddress()).toBe(DERIVATION_ID);
     expect(decoded.secondaryDerivationNumber.toNumber()).toBe(16512);
     expect(decoded.requestID?.toIAddress()).toBe(REQUEST_ID);
     expect(decoded.getByteLength()).toBe(canonical.length);
     expect(decoded.toBuffer()).toEqual(canonical);
   });
 
-  test('omits secondary numbers without a derivation ID and resets prepopulated values on parse', () => {
+  test('omits secondary numbers without a secondary derivation ID and resets prepopulated values on parse', () => {
     const withoutDerivation = new AppEncryptionRequestDetails({ flags: new BN(0), derivationNumber: new BN(42) });
     expect(withoutDerivation.secondaryDerivationNumber.toNumber()).toBe(0);
     expect(withoutDerivation.toBuffer().toString('hex')).toBe('002a');
@@ -110,7 +110,7 @@ describe('AppEncryptionRequestDetails secondary derivation number', () => {
     const prepopulated = new AppEncryptionRequestDetails({
       flags: new BN(0),
       derivationNumber: new BN(0),
-      derivationID: CompactIAddressObject.fromAddress(DERIVATION_ID),
+      secondaryDerivationID: CompactIAddressObject.fromAddress(DERIVATION_ID),
       secondaryDerivationNumber: new BN(128),
     });
     prepopulated.fromBuffer(withoutDerivation.toBuffer());
@@ -123,7 +123,7 @@ describe('AppEncryptionRequestDetails secondary derivation number', () => {
     const details = new AppEncryptionRequestDetails({
       flags: new BN(0),
       derivationNumber: new BN(42),
-      derivationID: CompactIAddressObject.fromAddress(DERIVATION_ID),
+      secondaryDerivationID: CompactIAddressObject.fromAddress(DERIVATION_ID),
       secondaryDerivationNumber: new BN(-1),
     });
     expect(details.isValid()).toBe(false);

@@ -82,12 +82,12 @@ describe('rootSystemName propagation through object tree', () => {
       expect(deserializedDetails.data.signer!.address).toBe('bob');
     });
 
-    test('AppEncryptionRequestDetails derivationID and requestID receive correct rootSystemName', () => {
+    test('AppEncryptionRequestDetails secondaryDerivationID and requestID receive correct rootSystemName', () => {
       const details = new AppEncryptionRequestDetails({
         version: AppEncryptionRequestDetails.DEFAULT_VERSION,
-        flags: AppEncryptionRequestDetails.FLAG_HAS_DERIVATION_ID.or(AppEncryptionRequestDetails.FLAG_HAS_REQUEST_ID),
+        flags: AppEncryptionRequestDetails.FLAG_HAS_SECONDARY_DERIVATION_ID.or(AppEncryptionRequestDetails.FLAG_HAS_REQUEST_ID),
         derivationNumber: new BN(1),
-        derivationID: new CompactIAddressObject({
+        secondaryDerivationID: new CompactIAddressObject({
           type: CompactAddressObject.TYPE_FQN,
           address: "derivation.vrsctest",
           rootSystemName: "VRSCTEST"
@@ -110,8 +110,8 @@ describe('rootSystemName propagation through object tree', () => {
       deserialized.fromBuffer(buffer);
 
       const deserializedDetails = deserialized.getDetails(0) as AppEncryptionRequestOrdinalVDXFObject;
-      expect(deserializedDetails.data.derivationID!.rootSystemName).toBe('VRSCTEST');
-      expect(deserializedDetails.data.derivationID!.address).toBe('derivation');
+      expect(deserializedDetails.data.secondaryDerivationID!.rootSystemName).toBe('VRSCTEST');
+      expect(deserializedDetails.data.secondaryDerivationID!.address).toBe('derivation');
       expect(deserializedDetails.data.requestID!.rootSystemName).toBe('VRSCTEST');
       expect(deserializedDetails.data.requestID!.address).toBe('request');
     });

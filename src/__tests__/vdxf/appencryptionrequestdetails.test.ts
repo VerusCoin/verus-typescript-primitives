@@ -17,10 +17,10 @@ describe("AppEncryptionRequestDetails serialization tests", () => {
   test("creates valid AppEncryptionRequestDetails without zaddress", () => {
     const details = new AppEncryptionRequestDetails({
       version: AppEncryptionRequestDetails.DEFAULT_VERSION,
-      flags: AppEncryptionRequestDetails.FLAG_HAS_DERIVATION_ID
+      flags: AppEncryptionRequestDetails.FLAG_HAS_SECONDARY_DERIVATION_ID
         .or(AppEncryptionRequestDetails.FLAG_HAS_REQUEST_ID),
       derivationNumber: new BN(42),
-      derivationID: createCompactAddressObject(CompactAddressObject.TYPE_I_ADDRESS, "i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X"),
+      secondaryDerivationID: createCompactAddressObject(CompactAddressObject.TYPE_I_ADDRESS, "i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X"),
       requestID: CompactIAddressObject.fromAddress("iD4CrjbJBZmwEZQ4bCWgbHx9tBHGP9mdSQ")
     });
 
@@ -33,18 +33,18 @@ describe("AppEncryptionRequestDetails serialization tests", () => {
 
     expect(details.isValid()).toBe(true);
     expect(details.derivationNumber.toNumber()).toBe(42);
-    expect(details.derivationID?.address).toBe("i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X");
+    expect(details.secondaryDerivationID?.address).toBe("i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X");
     expect(details.requestID?.toAddress()).toBe("iD4CrjbJBZmwEZQ4bCWgbHx9tBHGP9mdSQ");
   });
 
   test("creates valid AppEncryptionRequestDetails with zaddress", () => {
     const details = new AppEncryptionRequestDetails({
       version: AppEncryptionRequestDetails.DEFAULT_VERSION,
-      flags: AppEncryptionRequestDetails.FLAG_HAS_DERIVATION_ID
+      flags: AppEncryptionRequestDetails.FLAG_HAS_SECONDARY_DERIVATION_ID
         .or(AppEncryptionRequestDetails.FLAG_HAS_REQUEST_ID),
       encryptResponseToAddress: SaplingPaymentAddress.fromAddressString("zs1sthrnsx5vmpmdl3pcd0paltcq9jf56hjjzu87shf90mt54y3szde6zaauvxw5sfuqh565arhmh4"),
       derivationNumber: new BN(42),
-      derivationID: createCompactAddressObject(CompactAddressObject.TYPE_I_ADDRESS, "i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X"),
+      secondaryDerivationID: createCompactAddressObject(CompactAddressObject.TYPE_I_ADDRESS, "i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X"),
       requestID: CompactIAddressObject.fromAddress("iD4CrjbJBZmwEZQ4bCWgbHx9tBHGP9mdSQ")
     });
 
@@ -58,7 +58,7 @@ describe("AppEncryptionRequestDetails serialization tests", () => {
     expect(details.isValid()).toBe(true);
     expect(details.encryptResponseToAddress!.toAddressString()).toBe("zs1sthrnsx5vmpmdl3pcd0paltcq9jf56hjjzu87shf90mt54y3szde6zaauvxw5sfuqh565arhmh4");
     expect(details.derivationNumber.toNumber()).toBe(42);
-    expect(details.derivationID?.address).toBe("i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X");
+    expect(details.secondaryDerivationID?.address).toBe("i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X");
     expect(details.requestID?.toAddress()).toBe("iD4CrjbJBZmwEZQ4bCWgbHx9tBHGP9mdSQ");
   });
 
@@ -66,11 +66,11 @@ describe("AppEncryptionRequestDetails serialization tests", () => {
     // Create the first AppEncryptionRequestDetails
     const originalDetails = new AppEncryptionRequestDetails({
       version: AppEncryptionRequestDetails.DEFAULT_VERSION,
-      flags: AppEncryptionRequestDetails.FLAG_HAS_DERIVATION_ID
+      flags: AppEncryptionRequestDetails.FLAG_HAS_SECONDARY_DERIVATION_ID
       .or(AppEncryptionRequestDetails.FLAG_HAS_REQUEST_ID),
       encryptResponseToAddress: SaplingPaymentAddress.fromAddressString("zs1sthrnsx5vmpmdl3pcd0paltcq9jf56hjjzu87shf90mt54y3szde6zaauvxw5sfuqh565arhmh4"),
       derivationNumber: new BN(42),
-      derivationID: createCompactAddressObject(CompactAddressObject.TYPE_I_ADDRESS, "i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X"),
+      secondaryDerivationID: createCompactAddressObject(CompactAddressObject.TYPE_I_ADDRESS, "i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X"),
       requestID: CompactIAddressObject.fromAddress("iD4CrjbJBZmwEZQ4bCWgbHx9tBHGP9mdSQ")
   });
 
@@ -90,8 +90,8 @@ describe("AppEncryptionRequestDetails serialization tests", () => {
     expect(deserializedDetails.flags.toNumber()).toBe(originalDetails.flags.toNumber());
     expect(deserializedDetails.encryptResponseToAddress!.toAddressString()).toBe(originalDetails.encryptResponseToAddress!.toAddressString());
     expect(deserializedDetails.derivationNumber.toNumber()).toBe(originalDetails.derivationNumber.toNumber());
-    expect(deserializedDetails.derivationID?.BNType.toNumber()).toBe(originalDetails.derivationID?.BNType.toNumber());
-    expect(deserializedDetails.derivationID?.address).toBe(originalDetails.derivationID?.address);
+    expect(deserializedDetails.secondaryDerivationID?.BNType.toNumber()).toBe(originalDetails.secondaryDerivationID?.BNType.toNumber());
+    expect(deserializedDetails.secondaryDerivationID?.address).toBe(originalDetails.secondaryDerivationID?.address);
     expect(deserializedDetails.requestID?.toAddress()).toBe(originalDetails.requestID?.toAddress());
 
     // Verify that serializing both instances produces the same buffer

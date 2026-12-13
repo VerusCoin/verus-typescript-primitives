@@ -11,10 +11,10 @@
  * Serialization and isValid() do not establish signature validity or authorization.
  *
  * First derive with fromId = the user's ID, toId = the authorized app scope, and
- * the wallet's key material. Without derivationID, return this address and keys.
- * With derivationID, derive again using the first result's extended spending key,
- * fromId = the same user's ID, and toId = derivationID. Return only the second
- * address and keys. derivationID can be any ID and never replaces the app scope
+ * the wallet's key material. Without secondaryDerivationID, return this address and keys.
+ * With secondaryDerivationID, derive again using the first result's extended spending key,
+ * fromId = the same user's ID, and toId = secondaryDerivationID. Return only the second
+ * address and keys. secondaryDerivationID can be any ID and never replaces the app scope
  * in the first derivation. Clients perform these operations with zGetEncryptionAddress.
  * The first call uses derivationNumber as its encryption index; the second uses
  * secondaryDerivationNumber, which defaults to zero when omitted.
@@ -35,8 +35,8 @@ export interface AppEncryptionRequestDetailsInterface {
     encryptResponseToAddress?: SaplingPaymentAddress;
     derivationNumber: BigNumber;
     /** Optional second-stage target within the authorized app scope. */
-    derivationID?: CompactIAddressObject;
-    /** Second-stage encryption index, defaulting to zero. Used only with derivationID. */
+    secondaryDerivationID?: CompactIAddressObject;
+    /** Second-stage encryption index, defaulting to zero. Used only with secondaryDerivationID. */
     secondaryDerivationNumber?: BigNumber;
     requestID?: CompactIAddressObject;
 }
@@ -45,7 +45,7 @@ export interface AppEncryptionRequestDetailsJson {
     flags: number;
     encryptresponsetoaddress?: string;
     derivationnumber: number;
-    derivationid?: CompactAddressObjectJson;
+    secondaryderivationid?: CompactAddressObjectJson;
     secondaryderivationnumber?: number;
     requestid?: CompactAddressObjectJson;
 }
@@ -56,20 +56,20 @@ export declare class AppEncryptionRequestDetails extends SerializableEntityBase 
     static DEFAULT_VERSION: import("bn.js");
     static FLAG_HAS_REQUEST_ID: import("bn.js");
     static FLAG_HAS_ENCRYPT_RESPONSE_TO_ADDRESS: import("bn.js");
-    static FLAG_HAS_DERIVATION_ID: import("bn.js");
+    static FLAG_HAS_SECONDARY_DERIVATION_ID: import("bn.js");
     static FLAG_RETURN_ESK: import("bn.js");
     version: BigNumber;
     flags: BigNumber;
     encryptResponseToAddress?: SaplingPaymentAddress;
     derivationNumber: BigNumber;
-    derivationID?: CompactIAddressObject;
+    secondaryDerivationID?: CompactIAddressObject;
     secondaryDerivationNumber: BigNumber;
     requestID?: CompactIAddressObject;
     constructor(data?: AppEncryptionRequestDetailsInterface);
     setFlags(): void;
     calcFlags(): BigNumber;
     isValid(): boolean;
-    hasDerivationID(flags?: BigNumber): boolean;
+    hasSecondaryDerivationID(flags?: BigNumber): boolean;
     hasRequestID(flags?: BigNumber): boolean;
     hasEncryptResponseToAddress(flags?: BigNumber): boolean;
     returnESK(flags?: BigNumber): boolean;

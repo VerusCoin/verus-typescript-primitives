@@ -500,11 +500,11 @@ describe('OrdinalVDXFObject and subclasses round-trip serialization', () => {
   it('should serialize / deserialize an AppEncryptionRequestOrdinalVDXFObject', () => {
     const details = new AppEncryptionRequestDetails({
       version: AppEncryptionRequestDetails.DEFAULT_VERSION,
-      flags: AppEncryptionRequestDetails.FLAG_HAS_DERIVATION_ID
+      flags: AppEncryptionRequestDetails.FLAG_HAS_SECONDARY_DERIVATION_ID
         .or(AppEncryptionRequestDetails.FLAG_HAS_REQUEST_ID),
       encryptResponseToAddress: SaplingPaymentAddress.fromAddressString("zs1sthrnsx5vmpmdl3pcd0paltcq9jf56hjjzu87shf90mt54y3szde6zaauvxw5sfuqh565arhmh4"),
       derivationNumber: new BN(42),
-      derivationID: createCompactAddressObject(CompactAddressObject.TYPE_I_ADDRESS, "i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X"),
+      secondaryDerivationID: createCompactAddressObject(CompactAddressObject.TYPE_I_ADDRESS, "i9nwxtKuVYX4MSbeULLiK2ttVi6rUEhh4X"),
       requestID: CompactIAddressObject.fromAddress("iD4CrjbJBZmwEZQ4bCWgbHx9tBHGP9mdSQ")
     });
 
@@ -516,7 +516,7 @@ describe('OrdinalVDXFObject and subclasses round-trip serialization', () => {
     const d2 = (round as AppEncryptionRequestOrdinalVDXFObject).data;
     expect(d2.encryptResponseToAddress!.toAddressString()).toEqual(details.encryptResponseToAddress!.toAddressString());
     expect(d2.derivationNumber!.toString()).toEqual(details.derivationNumber!.toString());
-    expect(d2.derivationID!.toIAddress()).toEqual(details.derivationID!.toIAddress());
+    expect(d2.secondaryDerivationID!.toIAddress()).toEqual(details.secondaryDerivationID!.toIAddress());
     expect(d2.requestID?.toAddress()).toEqual(details.requestID?.toAddress());
 
     const json = obj.toJson();
@@ -527,7 +527,7 @@ describe('OrdinalVDXFObject and subclasses round-trip serialization', () => {
     const d3 = (roundJ as AppEncryptionRequestOrdinalVDXFObject).data;
     expect(d3.encryptResponseToAddress!.toAddressString()).toEqual(details.encryptResponseToAddress!.toAddressString());
     expect(d3.derivationNumber!.toString()).toEqual(details.derivationNumber!.toString());
-    expect(d3.derivationID!.toIAddress()).toEqual(details.derivationID!.toIAddress());
+    expect(d3.secondaryDerivationID!.toIAddress()).toEqual(details.secondaryDerivationID!.toIAddress());
     expect(d3.requestID?.toAddress()).toEqual(details.requestID?.toAddress());
   });
 

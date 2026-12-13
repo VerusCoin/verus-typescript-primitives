@@ -12,10 +12,10 @@
  * Serialization and isValid() do not establish signature validity or authorization.
  *
  * First derive with fromId = the user's ID, toId = the authorized app scope, and
- * the wallet's key material. Without derivationID, return this address and keys.
- * With derivationID, derive again using the first result's extended spending key,
- * fromId = the same user's ID, and toId = derivationID. Return only the second
- * address and keys. derivationID can be any ID and never replaces the app scope
+ * the wallet's key material. Without secondaryDerivationID, return this address and keys.
+ * With secondaryDerivationID, derive again using the first result's extended spending key,
+ * fromId = the same user's ID, and toId = secondaryDerivationID. Return only the second
+ * address and keys. secondaryDerivationID can be any ID and never replaces the app scope
  * in the first derivation. Clients perform these operations with zGetEncryptionAddress.
  * The first call uses derivationNumber as its encryption index; the second uses
  * secondaryDerivationNumber, which defaults to zero when omitted.
@@ -43,8 +43,8 @@ export interface AppEncryptionRequestDetailsInterface {
   encryptResponseToAddress?: SaplingPaymentAddress;
   derivationNumber: BigNumber;
   /** Optional second-stage target within the authorized app scope. */
-  derivationID?: CompactIAddressObject;
-  /** Second-stage encryption index, defaulting to zero. Used only with derivationID. */
+  secondaryDerivationID?: CompactIAddressObject;
+  /** Second-stage encryption index, defaulting to zero. Used only with secondaryDerivationID. */
   secondaryDerivationNumber?: BigNumber;
   requestID?: CompactIAddressObject;
 }
@@ -54,7 +54,7 @@ export interface AppEncryptionRequestDetailsJson {
   flags: number;
   encryptresponsetoaddress?: string;
   derivationnumber: number;
-  derivationid?: CompactAddressObjectJson;
+  secondaryderivationid?: CompactAddressObjectJson;
   secondaryderivationnumber?: number;
   requestid?: CompactAddressObjectJson;
 }
@@ -67,14 +67,14 @@ export class AppEncryptionRequestDetails extends SerializableEntityBase implemen
 
   static FLAG_HAS_REQUEST_ID = new BN(1);
   static FLAG_HAS_ENCRYPT_RESPONSE_TO_ADDRESS = new BN(2);
-  static FLAG_HAS_DERIVATION_ID = new BN(4);
+  static FLAG_HAS_SECONDARY_DERIVATION_ID = new BN(4);
   static FLAG_RETURN_ESK = new BN(8); //flag to signal to return the Extended Spending Key
 
   version: BigNumber;
   flags: BigNumber;
   encryptResponseToAddress?: SaplingPaymentAddress;                  // zaddress reply is encrypted to
   derivationNumber: BigNumber;
-  derivationID?: CompactIAddressObject;      // Optional second derivation within the app scope
+  secondaryDerivationID?: CompactIAddressObject;      // Optional second derivation within the app scope
   secondaryDerivationNumber: BigNumber;     // Second-stage encryption index; defaults to zero
   requestID?: CompactIAddressObject;                         // Unique identifier for the request
 
@@ -84,7 +84,7 @@ export class AppEncryptionRequestDetails extends SerializableEntityBase implemen
     this.flags = data?.flags || new BN(0);
     this.encryptResponseToAddress = data?.encryptResponseToAddress || null;
     this.derivationNumber = data?.derivationNumber || new BN(0);
-    this.derivationID = data?.derivationID;
+    this.secondaryDerivationID = data?.secondaryDerivationID;
     this.secondaryDerivationNumber = data?.secondaryDerivationNumber ?? new BN(0);
     this.requestID = data?.requestID;
 
@@ -106,8 +106,8 @@ export class AppEncryptionRequestDetails extends SerializableEntityBase implemen
       flags = flags.or(AppEncryptionRequestDetails.FLAG_HAS_ENCRYPT_RESPONSE_TO_ADDRESS);
     }
 
-    if (this.derivationID != null) {
-      flags = flags.or(AppEncryptionRequestDetails.FLAG_HAS_DERIVATION_ID);
+    if (this.secondaryDerivationID != null) {
+      flags = flags.or(AppEncryptionRequestDetails.FLAG_HAS_SECONDARY_DERIVATION_ID);
     }
 
     return flags;
@@ -122,8 +122,8 @@ export class AppEncryptionRequestDetails extends SerializableEntityBase implemen
     return valid;
   }
 
-  hasDerivationID(flags: BigNumber = this.flags): boolean {
-    return flags.and(AppEncryptionRequestDetails.FLAG_HAS_DERIVATION_ID).gt(new BN(0));
+  hasSecondaryDerivationID(flags: BigNumber = this.flags): boolean {
+    return flags.and(AppEncryptionRequestDetails.FLAG_HAS_SECONDARY_DERIVATION_ID).gt(new BN(0));
   }
 
   hasRequestID(flags: BigNumber = this.flags): boolean {
@@ -149,8 +149,8 @@ export class AppEncryptionRequestDetails extends SerializableEntityBase implemen
 
     length += varint.encodingLength(this.derivationNumber);
 
-    if (this.hasDerivationID()) {
-      length += this.derivationID.getByteLength();
+    if (this.hasSecondaryDerivationID()) {
+      length += this.secondaryDerivationID.getByteLength();
       length += varint.encodingLength(this.secondaryDerivationNumber);
     }
 
@@ -174,8 +174,8 @@ export class AppEncryptionRequestDetails extends SerializableEntityBase implemen
     // Write mandatory derivation number
     writer.writeVarInt(this.derivationNumber);
 
-    if (this.hasDerivationID()) {
-      writer.writeSlice(this.derivationID.toBuffer());
+    if (this.hasSecondaryDerivationID()) {
+      writer.writeSlice(this.secondaryDerivationID.toBuffer());
       writer.writeVarInt(this.secondaryDerivationNumber);
     }
 
@@ -202,13 +202,13 @@ export class AppEncryptionRequestDetails extends SerializableEntityBase implemen
     // Read mandatory derivation number
     this.derivationNumber = reader.readVarInt();
 
-    if (this.hasDerivationID()) {
-      const derivationIDObj = new CompactIAddressObject({ type: CompactIAddressObject.TYPE_I_ADDRESS, address: '', rootSystemName });
-      reader.offset = derivationIDObj.fromBuffer(reader.buffer, reader.offset);
-      this.derivationID = derivationIDObj;
+    if (this.hasSecondaryDerivationID()) {
+      const secondaryDerivationIDObj = new CompactIAddressObject({ type: CompactIAddressObject.TYPE_I_ADDRESS, address: '', rootSystemName });
+      reader.offset = secondaryDerivationIDObj.fromBuffer(reader.buffer, reader.offset);
+      this.secondaryDerivationID = secondaryDerivationIDObj;
       this.secondaryDerivationNumber = reader.readVarInt();
     } else {
-      this.derivationID = undefined;
+      this.secondaryDerivationID = undefined;
       this.secondaryDerivationNumber = new BN(0);
     }
 
@@ -227,8 +227,8 @@ export class AppEncryptionRequestDetails extends SerializableEntityBase implemen
       flags: this.flags.toNumber(),
       encryptresponsetoaddress: this.hasEncryptResponseToAddress() ? this.encryptResponseToAddress.toAddressString() : undefined,
       derivationnumber: this.derivationNumber.toNumber(),
-      derivationid: this.hasDerivationID() ? this.derivationID.toJson() : undefined,
-      secondaryderivationnumber: this.hasDerivationID() ? this.secondaryDerivationNumber.toNumber() : undefined,
+      secondaryderivationid: this.hasSecondaryDerivationID() ? this.secondaryDerivationID.toJson() : undefined,
+      secondaryderivationnumber: this.hasSecondaryDerivationID() ? this.secondaryDerivationNumber.toNumber() : undefined,
       requestid: this.requestID?.toJson()
     };
   }
@@ -244,8 +244,8 @@ export class AppEncryptionRequestDetails extends SerializableEntityBase implemen
   
     instance.derivationNumber = new BN(json.derivationnumber);
     
-    if(instance.hasDerivationID()) {
-      instance.derivationID = CompactIAddressObject.fromCompactAddressObjectJson(json?.derivationid);
+    if(instance.hasSecondaryDerivationID()) {
+      instance.secondaryDerivationID = CompactIAddressObject.fromCompactAddressObjectJson(json?.secondaryderivationid);
       instance.secondaryDerivationNumber = new BN(json.secondaryderivationnumber ?? 0);
     }
     
